@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ma collection de mangas</title>
+<meta name="theme-color" content="#c8362b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#faf8f5;--surface:#fff;--text:#1d1b19;--muted:#6f6a63;--line:#e3ddd5;--accent:#c8362b;--accent-ink:#fff;--ok:#2f7d4f;--warn:#d9822b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161412;--surface:#211e1b;--text:#f2eee9;--muted:#a39d94;--line:#383229;--accent:#e5594d;--accent-ink:#1a0806;--ok:#5fc08a;--warn:#e8a05a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#161412;--surface:#211e1b;--text:#f2eee9;--muted:#a39d94;--line:#383229;--accent:#e5594d;--accent-ink:#1a0806;--ok:#5fc08a;--warn:#e8a05a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px 16px 40px}
+.hd{display:flex;justify-content:space-between;align-items:center;margin:8px 0 16px}
+h1{font-size:1.35rem;margin:0}
+.plus{width:44px;height:44px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink);font-size:1.7rem;line-height:1}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center}
+.stat b{display:block;font-size:1.5rem}
+.stat span{font-size:.75rem;color:var(--muted)}
+.stat.m b{color:var(--accent)}
+form,.card{background:var(--surface);border:1px solid var(--line);border-radius:12px}
+form{padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+form .full{grid-column:1/-1}
+label{font-size:.8rem;color:var(--muted);display:block;margin-bottom:2px}
+input,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)}
+button{font:inherit;cursor:pointer;color:inherit}
+.primary{grid-column:1/-1;background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:11px;font-weight:600}
+.chk{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:.9rem;color:var(--text)}
+form .chk{margin:0;grid-column:1/-1}
+.chk input{width:auto}
+.tools{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.tools input{flex:1 1 160px}
+.tools select{width:auto;flex:0 0 auto}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 14px}
+.chip[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.card{margin-bottom:10px;padding:12px}
+.top{display:flex;gap:12px;align-items:flex-start}
+.bd{flex:1;min-width:0}
+.cv{width:52px;height:74px;object-fit:cover;border-radius:6px;background:var(--line);flex:none}
+.head{display:flex;justify-content:space-between;gap:8px;width:100%;background:none;border:0;padding:0;text-align:left}
+.t{font-weight:600}
+.n{color:var(--muted);white-space:nowrap}
+.sub{font-size:.8rem;color:var(--muted);margin:2px 0 0}
+.bar{height:6px;border-radius:3px;background:var(--line);margin:10px 0 8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok)}
+.bar i.inc{background:var(--warn)}
+.miss{margin:0;font-size:.9rem;color:var(--accent)}
+.miss.ok{color:var(--ok)}
+.hint{font-size:.8rem;color:var(--muted);margin:12px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}
+.v{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px}
+.v.on{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}
+.acts,.cvbig{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.ghost,.danger{border:1px solid var(--line);background:none;border-radius:8px;padding:8px 12px}
+a.ghost{color:inherit;text-decoration:none;font:inherit}
+.danger{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
+.menu{margin-top:12px;padding-top:4px;border-top:1px dashed var(--line)}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.gridv{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:14px 10px}
+.tile{display:flex;flex-direction:column;justify-content:flex-start;background:none;border:0;padding:0;text-align:center}
+.tile img,.ph{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px;background:var(--line)}
+.ph{display:flex;align-items:center;justify-content:center;font-size:2rem;color:var(--muted)}
+.tile span{display:block;font-size:.8rem;margin-top:4px;line-height:1.25}
+.empty{text-align:center;color:var(--muted);padding:24px 0}
+.up{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.25);font-size:1.3rem;line-height:1;z-index:5}
+#status{text-align:center;font-size:.75rem;color:var(--muted);margin-top:20px}
+.ver{text-align:center;font-size:.7rem;color:var(--muted);margin-top:4px}
+.lock{overflow:hidden}
+.ov{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;padding-top:env(safe-area-inset-top,0px)}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:90%;overflow-y:auto;border-radius:16px 16px 0 0;padding:12px 12px calc(16px + env(safe-area-inset-bottom,0px))}
+.sheet .card{margin:0}
+.close{display:block;margin:0 0 10px auto}
+.hb{display:flex;gap:8px}
+.gear{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:1.2rem;line-height:1}
+.bk{margin-bottom:16px}
+.fillrow{display:flex;gap:8px;align-items:center}
+.fillnote{font-size:.8rem;color:var(--muted);margin:0}
+.fillnote:empty{display:none}
+.ghost:disabled{opacity:.6;cursor:default}
+</style>
+</head>
+<body>
+<main>
+<div class="hd"><h1>📚 Ma collection de mangas</h1><div class="hb"><button class="gear" id="gear" aria-label="Sauvegarde et restauration" aria-expanded="false">⚙</button><button class="plus" id="plus" aria-label="Ajouter une série" aria-expanded="false">+</button></div></div>
+<section class="card bk" id="bk" hidden>
+  <p class="hint" style="margin-top:0">Vos données sont stockées uniquement sur cet appareil. Exportez-les régulièrement : vider les données du navigateur les efface.</p>
+  <div class="acts" style="margin-top:0"><button class="ghost" id="exp">Exporter la collection</button><button class="ghost" id="imp">Importer une sauvegarde</button></div>
+  <input type="file" id="impf" accept="application/json,.json" hidden>
+  <p class="fillnote" id="bknote" role="status" aria-live="polite" style="margin-top:8px"></p>
+</section>
+<div class="stats">
+  <div class="stat"><b id="s-series">0</b><span>séries</span></div>
+  <div class="stat"><b id="s-own">0</b><span>tomes possédés</span></div>
+  <div class="stat m"><b id="s-miss">0</b><span>tomes manquants</span></div>
+</div>
+<form id="add" autocomplete="off" hidden>
+  <div class="full"><label for="title">Titre de la série</label><input id="title" required maxlength="120" placeholder="One Piece"></div>
+  <div class="full fillrow" id="fillrow" hidden><button type="button" class="ghost" id="fill">🔎 Rechercher les infos (AniList)</button></div>
+  <p class="full fillnote" id="fillnote" role="status" aria-live="polite"></p>
+  <div><label for="total">Nombre de tomes parus</label><input id="total" type="number" inputmode="numeric" min="1" max="999" required placeholder="110"></div>
+  <div><label for="have">J’ai les tomes 1 à…</label><input id="have" type="number" inputmode="numeric" min="0" max="999" placeholder="0"></div>
+  <div><label for="type">Type</label><input id="type" list="dl-type" maxlength="40" placeholder="Manga"></div>
+  <div><label for="ed">Éditeur</label><input id="ed" list="dl-ed" maxlength="60" placeholder="Glénat"></div>
+  <div class="full"><label for="edn">Édition (facultatif)</label><input id="edn" maxlength="60" placeholder="Deluxe, Intégrale, Perfect…"></div>
+  <div><label for="sc">Scénariste</label><input id="sc" maxlength="80"></div><div><label for="de">Dessinateur</label><input id="de" maxlength="80"></div>
+  <label class="chk"><input type="checkbox" id="on">Série en cours de parution</label>
+  <datalist id="dl-type"></datalist><datalist id="dl-ed"></datalist>
+  <button class="primary" type="submit">Ajouter</button>
+</form>
+<div class="tools">
+  <input id="q" type="search" placeholder="Rechercher" aria-label="Rechercher">
+  <select id="ft" aria-label="Type"><option value="">Tous les types</option></select>
+  <button class="chip" id="f-all" aria-pressed="true">Toutes</button>
+  <button class="chip" id="f-miss" aria-pressed="false">Incomplètes</button>
+  <button class="chip" id="f-on" aria-pressed="false">En cours</button>
+  <button class="chip" id="vw" aria-pressed="false">▦ Grille</button>
+</div>
+<div id="list"></div>
+<div id="status">Enregistré sur cet appareil</div>
+<div class="ver">Version autonome du 5 déc. 2026</div>
+<button class="up" id="up" aria-label="Revenir en haut" hidden>↑</button>
+</main>
+<script>
+const KEY='mangas-v1',VKEY='mangas-view';
+const $=s=>document.querySelector(s);
+const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),a[k]);else e.setAttribute(k,a[k]);}for(const x of c.flat())if(x!=null)e.append(x);return e;};
+let series=[],covers={},pendingCover=null,open=new Set(),edit=new Set(),confirmId=null,filter='all',q='',ft='',view='list',sheet=null,timer;
+try{if(localStorage.getItem(VKEY)==='grid')view='grid';}catch(e){}
+const uid=()=>Math.random().toString(36).slice(2,9);
+const str=v=>typeof v==='string'?v:'';
+const clean=a=>(Array.isArray(a)?a:[]).filter(s=>s&&typeof s.title==='string'&&s.total>0).map(s=>({id:String(s.id||uid()),title:s.title,total:Math.min(999,Math.floor(s.total)),owned:(Array.isArray(s.owned)?s.owned:[]).filter(n=>Number.isInteger(n)&&n>=1&&n<=s.total),check:!!s.check,ongoing:!!s.ongoing,type:str(s.type),editeur:str(s.editeur),edition:str(s.edition),scenariste:str(s.scenariste),dessinateur:str(s.dessinateur)}));
+const missing=s=>{const o=new Set(s.owned),m=[];for(let i=1;i<=s.total;i++)if(!o.has(i))m.push(i);return m;};
+const ranges=a=>{const r=[];let i=0;while(i<a.length){let j=i;while(j+1<a.length&&a[j+1]===a[j]+1)j++;r.push(j>i?a[i]+'–'+a[j]:String(a[i]));i=j+1;}return r.join(', ');};
+const setStatus=t=>{$('#status').textContent=t;};
+const BKEY='mangas-backup';
+const statusText=()=>{let d='';try{d=localStorage.getItem(BKEY)||'';}catch(e){}return 'Enregistré sur cet appareil · '+(d?'dernière sauvegarde le '+new Date(d).toLocaleDateString('fr-FR'):'jamais sauvegardé');};
+const name=s=>s.title+(s.edition?' · '+s.edition:'');
+const authors=s=>s.scenariste&&s.scenariste===s.dessinateur?'Scénario et dessin : '+s.scenariste:[s.scenariste&&'Scénario : '+s.scenariste,s.dessinateur&&'Dessin : '+s.dessinateur].filter(Boolean).join(' · ');
+const flip=(set,id)=>{set.has(id)?set.delete(id):set.add(id);};
+
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(series));setStatus(statusText());}
+  catch(e){setStatus('Enregistrement impossible : espace insuffisant ou stockage bloqué');}
+}
+const change=()=>{save();render();};
+const saveView=()=>{try{localStorage.setItem(VKEY,view);}catch(e){}};
+
+const IDB=(()=>{let p=null;const open=()=>p||(p=new Promise((ok,ko)=>{const r=indexedDB.open('mangas',1);r.onupgradeneeded=()=>r.result.createObjectStore('covers');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error);}));
+  const tx=async(f)=>{const db=await open();return new Promise((ok,ko)=>{const t=db.transaction('covers','readwrite');f(t.objectStore('covers'));t.oncomplete=()=>ok();t.onerror=()=>ko(t.error);t.onabort=()=>ko(t.error);});};
+  return{all:async()=>{const db=await open();return new Promise((ok,ko)=>{const t=db.transaction('covers'),out={},c=t.objectStore('covers').openCursor();c.onsuccess=()=>{const x=c.result;if(x){out[x.key]=x.value;x.continue();}else ok(out);};c.onerror=()=>ko(c.error);});},
+    set:(k,v)=>tx(s=>s.put(v,k)),del:k=>tx(s=>s.delete(k)),clear:()=>tx(s=>s.clear())};})();
+async function loadCovers(){try{covers=await IDB.all();render();}catch(e){}}
+async function setCover(s,file){try{const url=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(file);});const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=url;});const k=Math.min(1,180/img.width,260/img.height),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);const data=c.toDataURL('image/jpeg',0.8);covers[s.id]=data;render();await IDB.set(s.id,data);}catch(e){setStatus('Impossible d’enregistrer cette couverture');}}
+async function delCover(s){delete covers[s.id];render();try{await IDB.del(s.id);}catch(e){}}
+const coverTools=s=>{const inp=h('input',{type:'file',accept:'image/*',hidden:''});inp.addEventListener('change',()=>{if(inp.files[0])setCover(s,inp.files[0]);});return h('div',{class:'cvbig'},inp,h('button',{class:'ghost',onclick:()=>inp.click()},covers[s.id]?'Changer la couverture':'Ajouter une couverture'),h('a',{class:'ghost',href:'https://www.google.com/search?tbm=isch&q='+encodeURIComponent(s.title+' manga '+(s.editeur||'')+' couverture'),target:'_blank',rel:'noopener'},'Chercher la couverture'),covers[s.id]?h('button',{class:'ghost',onclick:()=>delCover(s)},'Retirer'):null);};
+
+const field=(lab,k,dl,s)=>{const a={maxlength:'120','aria-label':lab,placeholder:lab,value:s[k]||''};if(dl)a.list=dl;const i=h('input',a);i.addEventListener('change',()=>{const v=i.value.trim();if(k==='title'&&!v){i.value=s.title;return;}s[k]=v;change();});return i;};
+const lists=()=>{const u=k=>[...new Set(series.map(s=>s[k]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr')),t=u('type'),e=u('editeur'),sel=$('#ft');$('#dl-type').replaceChildren(...t.map(v=>h('option',{value:v})));$('#dl-ed').replaceChildren(...e.map(v=>h('option',{value:v})));sel.replaceChildren(h('option',{value:''},'Tous les types'),...t.map(v=>h('option',{value:v},v)));sel.value=t.includes(ft)?ft:'';ft=sel.value;};
+
+function addEdition(s){
+  const n={id:uid(),title:s.title,total:s.total,owned:[],check:false,ongoing:s.ongoing,type:s.type,editeur:s.editeur,scenariste:s.scenariste,dessinateur:s.dessinateur,edition:'Nouvelle édition'};
+  series.push(n);open.clear();edit.clear();open.add(n.id);edit.add(n.id);if(sheet)sheet=n.id;change();
+}
+
+function menu(s){
+  const cb=h('input',{type:'checkbox'});cb.checked=!!s.ongoing;
+  cb.addEventListener('change',()=>{s.ongoing=cb.checked;change();});
+  const del=confirmId===s.id
+    ?h('button',{class:'danger',onclick:()=>{series=series.filter(x=>x!==s);confirmId=null;if(covers[s.id])delCover(s);change();}},'Confirmer la suppression')
+    :h('button',{class:'ghost',onclick:()=>{confirmId=s.id;render();}},'Supprimer');
+  return h('div',{class:'menu'},coverTools(s),
+    h('div',{class:'meta'},field('Titre','title',0,s),field('Édition (ex. Deluxe)','edition',0,s),field('Type','type','dl-type',s),field('Éditeur','editeur','dl-ed',s),field('Scénariste','scenariste',0,s),field('Dessinateur','dessinateur',0,s)),
+    h('label',{class:'chk'},cb,'Série en cours de parution'),
+    h('div',{class:'acts'},
+      s.check?h('button',{class:'ghost',onclick:()=>{s.check=false;change();}},'Marquer comme vérifié'):null,
+      h('button',{class:'ghost',onclick:()=>{s.total++;s.check=false;change();}},'+ Tome'),
+      h('button',{class:'ghost',onclick:()=>{if(s.total>1){s.total--;s.check=false;s.owned=s.owned.filter(n=>n<=s.total);change();}}},'− Tome'),
+      h('button',{class:'ghost',onclick:()=>addEdition(s)},'Ajouter une édition'),
+      del));
+}
+
+function card(s){
+  const m=missing(s),have=s.total-m.length,inc=m.length>0||s.check,isOpen=open.has(s.id);
+  const fill=h('i',{class:inc?'inc':''});fill.style.width=Math.round(have/s.total*100)+'%';
+  const sub=[s.type,s.editeur,s.ongoing?'En cours de parution':''].filter(Boolean).join(' · ');
+  const bd=h('div',{class:'bd'},
+    h('button',{class:'head','aria-expanded':String(isOpen),onclick:()=>{if(sheet){closeSheet();return;}const was=open.has(s.id);open.clear();edit.clear();if(!was)open.add(s.id);confirmId=null;render();if(!was){const e=document.querySelector('[data-id="'+s.id+'"]');if(e)e.scrollIntoView({block:'nearest'});}}},
+      h('span',{class:'t'},name(s)),h('span',{class:'n'},have+' / '+s.total)),
+    sub?h('p',{class:'sub'},sub):null,authors(s)?h('p',{class:'sub'},authors(s)):null,
+    h('div',{class:'bar'},fill),
+    h('p',{class:'miss'+(inc?'':' ok')},s.check?'À compléter : il manque des tomes (nombre exact à préciser)':m.length?'Manquants : '+ranges(m):s.ongoing?'À jour ✓':'Série complète ✓'));
+  const c=h('article',{class:'card','data-id':s.id},h('div',{class:'top'},covers[s.id]?h('img',{class:'cv',src:covers[s.id],alt:'',loading:'lazy'}):null,bd));
+  if(isOpen){
+    const g=h('div',{class:'grid'});
+    for(let i=1;i<=s.total;i++){
+      const on=s.owned.includes(i);
+      g.append(h('button',{class:'v'+(on?' on':''),'aria-pressed':String(on),'aria-label':'Tome '+i,onclick:()=>{s.owned=on?s.owned.filter(n=>n!==i):[...s.owned,i];change();}},String(i)));
+    }
+    const ed=edit.has(s.id);
+    c.append(h('p',{class:'hint'},'Touchez un numéro pour marquer le tome comme possédé.'),g,
+      h('div',{class:'acts'},h('button',{class:'ghost','aria-expanded':String(ed),onclick:()=>{flip(edit,s.id);confirmId=null;render();}},ed?'Fermer l’édition':'Éditer')));
+    if(ed)c.append(menu(s));
+  }
+  return c;
+}
+
+function tile(s){
+  return h('button',{class:'tile',onclick:()=>{open.clear();edit.clear();open.add(s.id);sheet=s.id;render();}},
+    covers[s.id]?h('img',{src:covers[s.id],alt:'',loading:'lazy'}):h('div',{class:'ph'},s.title.slice(0,1)),
+    h('span',{},name(s)));
+}
+
+const closeSheet=()=>{sheet=null;open.clear();edit.clear();confirmId=null;render();};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet)closeSheet();});
+function render(){
+  const old=document.querySelector('.sheet'),st=old?old.scrollTop:0;
+  draw();
+  const prev=$('#ov');if(prev)prev.remove();
+  const s=series.find(x=>x.id===sheet);
+  if(sheet&&!s)sheet=null;
+  document.body.classList.toggle('lock',!!s&&view==='grid');
+  if(!s||view!=='grid')return;
+  const sh=h('div',{class:'sheet'},h('button',{class:'ghost close',onclick:closeSheet},'Fermer'),card(s));
+  document.body.append(h('div',{id:'ov',class:'ov',onclick:e=>{if(e.target.id==='ov')closeSheet();}},sh));
+  sh.scrollTop=st;
+}
+function draw(){
+  let own=0,miss=0;
+  for(const s of series){const m=missing(s).length;miss+=m;own+=s.total-m;}
+  $('#s-series').textContent=new Set(series.map(s=>s.title)).size;$('#s-own').textContent=own;$('#s-miss').textContent=miss;
+  lists();
+  $('#vw').textContent=view==='grid'?'☰ Liste':'▦ Grille';
+  const box=$('#list');box.replaceChildren();
+  const items=series.filter(s=>(s.title+' '+s.edition+' '+s.editeur+' '+s.type+' '+s.scenariste+' '+s.dessinateur).toLowerCase().includes(q.toLowerCase())&&(!ft||s.type===ft)&&(filter==='all'||(filter==='miss'?missing(s).length>0||s.check:s.ongoing)))
+    .sort((a,b)=>a.title.localeCompare(b.title,'fr')||a.edition.localeCompare(b.edition,'fr'));
+  if(!items.length){box.append(h('p',{class:'empty'},series.length?'Aucun résultat.':'Aucune série pour l’instant. Touchez + pour ajouter la première.'));return;}
+  if(view==='grid'){box.append(h('div',{class:'gridv'},items.map(tile)));return;}
+  for(const s of items)box.append(card(s));
+}
+
+const showForm=on=>{$('#add').hidden=!on;$('#plus').textContent=on?'×':'+';$('#plus').setAttribute('aria-expanded',String(on));if(on)$('#title').focus();};
+$('#plus').addEventListener('click',()=>showForm($('#add').hidden));
+$('#add').addEventListener('submit',e=>{
+  e.preventDefault();
+  const title=$('#title').value.trim(),total=Math.min(999,parseInt($('#total').value,10)||0);
+  if(!title||total<1)return;
+  const have=Math.min(total,Math.max(0,parseInt($('#have').value,10)||0));
+  const s={id:uid(),title,total,owned:Array.from({length:have},(_,i)=>i+1),check:false,ongoing:$('#on').checked,type:$('#type').value.trim(),editeur:$('#ed').value.trim(),edition:$('#edn').value.trim(),scenariste:$('#sc').value.trim(),dessinateur:$('#de').value.trim()};
+  series.push(s);open.clear();edit.clear();open.add(s.id);
+  if(pendingCover){covers[s.id]=pendingCover;IDB.set(s.id,pendingCover).catch(()=>{});pendingCover=null;}
+  e.target.reset();showForm(false);change();
+});
+$('#q').addEventListener('input',e=>{q=e.target.value;render();});
+$('#ft').addEventListener('change',e=>{ft=e.target.value;render();});
+const chips=[['f-all','all'],['f-miss','miss'],['f-on','on']];
+for(const [id,f] of chips)$('#'+id).addEventListener('click',()=>{filter=f;for(const [i,v] of chips)$('#'+i).setAttribute('aria-pressed',String(v===f));render();});
+$('#vw').addEventListener('click',()=>{view=view==='grid'?'list':'grid';sheet=null;open.clear();edit.clear();saveView();render();});
+(function(){
+  const row=$('#fillrow'),btn=$('#fill'),note=$('#fillnote'),form=$('#add');
+  const KEYS={total:'#total',type:'#type',editeur:'#ed',scenariste:'#sc',dessinateur:'#de',ongoing:'#on'};
+  const ERR={rate_limited:'AniList limite les demandes : réessayez dans une minute.',http:'AniList est indisponible : réessayez plus tard.',api:'AniList a refusé la demande : remplissez les champs à la main.',offline:'Connexion impossible (hors ligne ou service bloqué) : remplissez les champs à la main.',other:'Impossible de récupérer les informations : remplissez les champs à la main.'};
+  const SEARCH='query($s:String){Page(perPage:6){media(search:$s,type:MANGA,sort:SEARCH_MATCH){id format status volumes countryOfOrigin title{romaji english}synonyms coverImage{large}}}}';
+  const STAFF='query($id:Int){Media(id:$id,type:MANGA){staff(perPage:25,sort:RELEVANCE){edges{role node{name{full}}}}}}';
+  const touched=new Set(),auto=new Set();
+  for(const k in KEYS){const el=$(KEYS[k]),f=()=>touched.add(k);el.addEventListener('input',f);el.addEventListener('change',f);}
+  let run=0,ctl=null,busy='';
+  const say=t=>{note.textContent=t;};
+  const stop=()=>{run++;if(ctl)ctl.abort();ctl=null;busy='';pendingCover=null;btn.disabled=false;say('');};
+  form.addEventListener('reset',()=>{stop();touched.clear();auto.clear();});
+
+  async function gql(query,variables,signal){
+    const r=await fetch('https://graphql.anilist.co',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({query,variables}),signal});
+    if(r.status===429)throw {code:'rate_limited'};
+    if(!r.ok)throw {code:'http'};
+    const j=await r.json();
+    if(j.errors||!j.data)throw {code:'api'};
+    return j.data;
+  }
+  const nrm=t=>String(t||'').normalize('NFKD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  const bg=t=>{const s=' '+t+' ',m=new Map();for(let i=0;i<s.length-1;i++){const g=s.slice(i,i+2);m.set(g,(m.get(g)||0)+1);}return m;};
+  const sim=(a,b)=>{a=nrm(a);b=nrm(b);if(!a||!b)return 0;if(a===b)return 1;const A=bg(a),B=bg(b);let n=0,na=0,nb=0;for(const [k,v] of A){na+=v;if(B.has(k))n+=Math.min(v,B.get(k));}for(const v of B.values())nb+=v;return 2*n/(na+nb);};
+  function pick(title,medias){
+    let top=null,score=0;
+    for(const m of medias||[]){
+      const names=[m.title&&m.title.romaji,m.title&&m.title.english,...(m.synonyms||[])];
+      for(const n of names){const s=sim(title,n);if(s>score){score=s;top=m;}}
+    }
+    return {m:top,score};
+  }
+  function split(edges){
+    const story=[],art=[],orig=[];
+    for(const e of edges||[]){
+      const role=String(e.role||'').toLowerCase(),nm=e.node&&e.node.name&&e.node.name.full;
+      if(!nm)continue;
+      if(/\bstory\b/.test(role))story.push(nm);
+      if(/\bart\b/.test(role)&&!role.includes('cover')&&!role.includes('assist'))art.push(nm);
+      if(role.includes('original creator'))orig.push(nm);
+    }
+    const j=a=>[...new Set(a)].join(', ');
+    return [j(story.length?story:orig),j(art)];
+  }
+  async function cover(url,signal){
+    const r=await fetch(url,{signal});
+    if(!r.ok)throw {code:'http'};
+    const u=URL.createObjectURL(await r.blob());
+    try{
+      const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=u;});
+      const k=Math.min(1,180/img.width,260/img.height),c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+      return c.toDataURL('image/jpeg',0.8);
+    }finally{URL.revokeObjectURL(u);}
+  }
+  function apply(m,sc,de,hasCover){
+    for(const k of auto)if(!touched.has(k)){const el=$(KEYS[k]);if(el.type==='checkbox')el.checked=false;else el.value='';}
+    auto.clear();
+    if(!m){say('Aucune correspondance fiable sur AniList : remplissez les champs à la main.');return;}
+    const TYPE={JP:'Manga',KR:'Manhwa',CN:'Manhua',TW:'Manhua'};
+    const vals={
+      total:Number.isInteger(m.volumes)&&m.volumes>=1&&m.volumes<=999?m.volumes:null,
+      type:m.format==='NOVEL'?'Light novel':(TYPE[m.countryOfOrigin]||''),
+      scenariste:sc||'',dessinateur:de||'',
+      ongoing:m.status==='RELEASING'?true:(m.status==='FINISHED'?false:null)
+    };
+    let n=0;
+    for(const k in vals){
+      const v=vals[k];
+      if(v===null||v===''||touched.has(k))continue;
+      const el=$(KEYS[k]);
+      if(el.type==='checkbox')el.checked=v;else el.value=String(v);
+      auto.add(k);n++;
+    }
+    const t=(m.title&&(m.title.english||m.title.romaji))||'';
+    say('Correspondance AniList : '+t+(hasCover?' (couverture récupérée)':'')+'. Ce sont les données de l’édition originale : vérifiez le nombre de tomes et ajoutez l’éditeur.');
+  }
+  async function fill(){
+    const title=$('#title').value.trim();
+    if(title.length<2){stop();return;}
+    if(busy===title)return;
+    if(ctl)ctl.abort();
+    const my=++run;ctl=new AbortController();busy=title;pendingCover=null;btn.disabled=true;say('Recherche sur AniList…');
+    const sg=ctl.signal,aborted=e=>e&&e.name==='AbortError';
+    try{
+      const data=await gql(SEARCH,{s:title},sg);
+      const {m,score}=pick(title,data.Page&&data.Page.media);
+      if(my!==run)return;
+      if(!m||score<0.6){apply(null);return;}
+      let sc='',de='',img=null;
+      try{const st=await gql(STAFF,{id:m.id},sg);[sc,de]=split(st.Media&&st.Media.staff&&st.Media.staff.edges);}catch(e){if(aborted(e))throw e;}
+      if(m.coverImage&&m.coverImage.large){try{img=await cover(m.coverImage.large,sg);}catch(e){if(aborted(e))throw e;}}
+      if(my!==run)return;
+      pendingCover=img;
+      apply(m,sc,de,!!img);
+    }catch(e){
+      if(my!==run||aborted(e))return;
+      say(ERR[e&&e.code]||(e instanceof TypeError?ERR.offline:ERR.other));
+    }finally{
+      if(my===run){busy='';btn.disabled=false;}
+    }
+  }
+  $('#title').addEventListener('change',fill);
+  btn.addEventListener('click',fill);
+  row.hidden=false;
+})();
+
+const up=$('#up');
+up.addEventListener('click',()=>window.scrollTo({top:0,behavior:'smooth'}));
+addEventListener('scroll',()=>{up.hidden=window.scrollY<400;},{passive:true});
+
+try{series=clean(JSON.parse(localStorage.getItem(KEY)||'[]'));}catch(e){series=[];}
+render();
+
+$('#gear').addEventListener('click',()=>{const b=$('#bk');b.hidden=!b.hidden;$('#gear').setAttribute('aria-expanded',String(!b.hidden));});
+$('#exp').addEventListener('click',()=>{
+  const data={format:'mangas-collection',version:1,exportedAt:new Date().toISOString(),series,covers};
+  const a=h('a',{href:URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})),download:'ma-collection-'+new Date().toISOString().slice(0,10)+'.json'});
+  document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  try{localStorage.setItem(BKEY,new Date().toISOString());}catch(e){}
+  setStatus(statusText());
+  $('#bknote').textContent='Sauvegarde exportée : '+series.length+' séries, '+Object.keys(covers).length+' couvertures.';
+});
+$('#imp').addEventListener('click',()=>$('#impf').click());
+$('#impf').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';
+  if(!f)return;
+  const note=$('#bknote');
+  try{
+    const d=JSON.parse(await f.text());
+    const ns=clean(d&&d.series);
+    if(!ns.length)throw new Error('vide');
+    const nc={};
+    if(d.covers&&typeof d.covers==='object')for(const k of Object.keys(d.covers)){const v=d.covers[k];if(typeof v==='string'&&v.startsWith('data:image/')&&ns.some(s=>s.id===k))nc[k]=v;}
+    if(series.length&&!confirm('Remplacer la collection actuelle ('+series.length+' séries) par la sauvegarde ('+ns.length+' séries) ?'))return;
+    series=ns;covers=nc;open.clear();edit.clear();sheet=null;confirmId=null;
+    try{await IDB.clear();for(const k in nc)await IDB.set(k,nc[k]);}catch(err){note.textContent='Séries importées, mais les couvertures n’ont pas pu être enregistrées.';save();render();return;}
+    save();render();
+    note.textContent='Importé : '+ns.length+' séries, '+Object.keys(nc).length+' couvertures.';
+  }catch(err){note.textContent='Fichier illisible : choisissez une sauvegarde exportée par cette appli.';}
+});
+loadCovers();
+setStatus(statusText());
+if('serviceWorker' in navigator)addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
+</script>
+</body>
+</html>
