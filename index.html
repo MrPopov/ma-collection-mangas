@@ -165,7 +165,7 @@ a.ghost{color:inherit;text-decoration:none;font:inherit}
 const KEY='mangas-v1',VKEY='mangas-view';
 const $=s=>document.querySelector(s);
 const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),a[k]);else e.setAttribute(k,a[k]);}for(const x of c.flat())if(x!=null)e.append(x);return e;};
-let series=[],covers={},pendingCover=null,open=new Set(),edit=new Set(),confirmId=null,filter='all',q='',ft='',view='list',sheet=null,timer,ghCfg=null,pend={s:false,c:false},ghTimer=0,ghBusy=false,ghSt='',revS=0,revC=0,coversOk=null,pendingVol=0;
+let series=[],covers={},pendingCover=null,open=new Set(),edit=new Set(),confirmId=null,filter='all',q='',ft='',view='list',sheet=null,timer,ghCfg=null,pend={s:false,c:false},ghTimer=0,ghBusy=false,ghSt='',revS=0,revC=0,coversOk=null,pendingVol=[];
 try{if(localStorage.getItem(VKEY)==='grid')view='grid';}catch(e){}
 const uid=()=>Math.random().toString(36).slice(2,9);
 const str=v=>typeof v==='string'?v:'';
@@ -287,10 +287,10 @@ const showForm=on=>{$('#add').hidden=!on;$('#plus').textContent=on?'×':'+';$('#
 $('#plus').addEventListener('click',()=>showForm($('#add').hidden));
 $('#add').addEventListener('submit',e=>{
   e.preventDefault();
-  const title=$('#title').value.trim(),total=Math.min(999,Math.max(parseInt($('#total').value,10)||0,pendingVol));
+  const title=$('#title').value.trim(),total=Math.min(999,Math.max(parseInt($('#total').value,10)||0,...pendingVol));
   if(!title||total<1)return;
   const have=Math.min(total,Math.max(0,parseInt($('#have').value,10)||0));
-  const s={id:uid(),title,total,owned:[...Array.from({length:have},(_,i)=>i+1),...(pendingVol>have?[pendingVol]:[])],check:false,ongoing:$('#on').checked,type:$('#type').value.trim(),editeur:$('#ed').value.trim(),edition:$('#edn').value.trim(),scenariste:$('#sc').value.trim(),dessinateur:$('#de').value.trim()};
+  const s={id:uid(),title,total,owned:[...Array.from({length:have},(_,i)=>i+1),...pendingVol.filter(n=>n>have)],check:false,ongoing:$('#on').checked,type:$('#type').value.trim(),editeur:$('#ed').value.trim(),edition:$('#edn').value.trim(),scenariste:$('#sc').value.trim(),dessinateur:$('#de').value.trim()};
   series.push(s);open.clear();edit.clear();open.add(s.id);
   if(pendingCover){covers[s.id]=pendingCover;IDB.set(s.id,pendingCover).catch(()=>{});pendingCover=null;coversChanged();}
   e.target.reset();showForm(false);change();
@@ -408,7 +408,7 @@ $('#vw').addEventListener('click',()=>{view=view==='grid'?'list':'grid';sheet=nu
   row.hidden=false;
 })();
 
-/* ---- Scan de code-barres (ISBN) : cocher un tome ou créer une série ---- */
+/* ---- Scan de code-barres (ISBN) : cocher un ou plusieurs tomes, ou créer une série ---- */
 const normT=t=>String(t||'').normalize('NFKD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const dice=(a,b)=>{
   if(!a||!b)return 0;if(a===b)return 1;
@@ -430,31 +430,51 @@ function toIsbn13(raw){
   return '';
 }
 
-/* Titre du catalogue -> série, numéro de tome, édition (le titre d'album après le numéro est ignoré) */
+/* Numéros de tomes : « 5 », « 5-8 », « T. 5 à 8 », « 1, 2 et 3 » -> [5], [5,6,7,8], [1,2,3] */
+const rng=(a,b)=>{a=+a;b=+b;return b>a&&b-a<=60?Array.from({length:b-a+1},(_,i)=>a+i):[a];};
+function parseVols(t){
+  const s=String(t||'').replace(/[\[\]()]/g,' ');
+  const m=s.match(/(?<!\d)(\d{1,3})\s*(?:[-–—]|\s(?:à|a|au|to)\s)\s*(\d{1,3})(?!\d)/i);
+  if(m&&+m[1]>=1&&+m[2]>+m[1]&&+m[2]-+m[1]<=60)return rng(m[1],m[2]);
+  const core=s.replace(/(?:\b(?:tomes?|vol(?:umes?)?|t)\b|n[°º])\.?/gi,' ').replace(/\bet\b|[&;\/]/gi,',');
+  if(/^[\s\d,]+$/.test(core)){
+    const L=core.split(',').map(x=>parseInt(x,10)).filter(n=>n>=1&&n<=999);
+    if(L.length&&L.length<=60&&L.every((n,i)=>!i||n>L[i-1]))return L;
+  }
+  const f=s.match(/\d{1,3}/);
+  return f&&+f[0]>=1?[+f[0]]:[];
+}
+const contig=V=>V.every((n,i)=>!i||n===V[i-1]+1);
+const volsIn=V=>V.length>1&&contig(V)?V[0]+'-'+V[V.length-1]:V.join(', ');                 // champ de saisie : 5-8
+const volsFr=V=>V.length>2&&contig(V)?V[0]+' à '+V[V.length-1]:V.length===2&&contig(V)?V[0]+' et '+V[1]:V.join(', ');   // phrases : 5 à 8
+const cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+
+/* Titre du catalogue -> série, numéro(s) de tome, édition (le titre d'album après le numéro est ignoré) */
 const EDRE=/d[ée]luxe|perfect|int[ée]grale|collector|[ée]dition|coffret|ultimate|kanzenban|prestige|double/i;
-const VOLRE=/(?:^|[\s,;:(\[–—-])(?:tome|vol(?:ume)?|t|n[°º]|#)\s*[.°º]?\s*0*(\d{1,3})(?![\d/])\)?/gi;
+const VOLRE=/(?:^|[\s,;:(\[–—-])(?:tomes?|vol(?:ume)?s?|t|n[°º]|#)\s*[.°º]?\s*0*(\d{1,3})(?:(?:\s+(?:à|au|et|&)\s+(?:(?:tomes?|t)\s*\.?\s*)?|[-–])0*(\d{1,3}))?(?![\d/])\)?/gi;
 function lastVol(text){let m,last=null;const re=new RegExp(VOLRE.source,'gi');while((m=re.exec(text)))last=m;return last;}
-function parseBook(title,subtitle){
+function parseBook(title,subtitle,strict){   // strict : pas de numéro deviné en fin de titre
   const trim=t=>t.replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g,'');
-  let text=String(title||'').replace(/\s+/g,' ').trim(),vol=0,edition='',after='';
+  let text=String(title||'').replace(/\s+/g,' ').trim(),vols=[],edition='',after='';
   const m=lastVol(text);
   if(m){
-    vol=+m[1];
+    vols=rng(m[1],m[2]||m[1]);
     const before=text.slice(0,m.index),rest=text.slice(m.index+m[0].length);
     if(trim(before).length>=2){text=before;after=rest;}else text=before+' '+rest;
-  }else{
+  }else if(!strict){
     const b=text.match(/\s0*(\d{1,3})\s*$/);
-    if(b&&+b[1]<=200&&text.length>b[0].length+1){vol=+b[1];text=text.slice(0,b.index);}
+    if(b&&+b[1]<=200&&text.length>b[0].length+1){vols=[+b[1]];text=text.slice(0,b.index);}
   }
-  if(!vol&&subtitle){const s=lastVol(String(subtitle));if(s)vol=+s[1];}
+  if(!vols.length&&subtitle){const s=lastVol(String(subtitle));if(s)vols=rng(s[1],s[2]||s[1]);}
   text=trim(text).replace(/\(([^)]*)\)/g,(_,p)=>{if(EDRE.test(p)){if(!edition)edition=p.trim();return ' ';}return ' ('+p+') ';});
   for(const p of String(after).split(/\s+[–—-]\s+|[()]/).map(trim).filter(Boolean))if(!edition&&EDRE.test(p)&&p.length<40)edition=p;
   const parts=text.split(/\s+[–—-]\s+/).map(x=>trim(x.trim())).filter(Boolean);
   let t=parts[0]||trim(text);
   for(const p of parts.slice(1))if(EDRE.test(p)&&!edition)edition=p;
   t=trim(t.replace(/\s+/g,' '));
-  return{series:t||String(title||'').trim(),vol,edition};
+  return{series:t||String(title||'').trim(),vols,edition};
 }
+const infoOf=b=>b.pre||parseBook(b.title,b.subtitle);
 function findSeries(p,pub){
   const a=normT(p.series);if(!a)return [];
   return series.map(s=>{
@@ -466,21 +486,32 @@ function findSeries(p,pub){
   }).filter(Boolean).sort((x,y)=>y.k-x.k).map(x=>x.s).slice(0,4);
 }
 
-/* Sources : BnF (SRU, Dublin Core), Google Books, Open Library */
-const DCNS='http://purl.org/dc/elements/1.1/';
-function fromIsbd(main){   // « Série. 3, Titre de l'album » -> « Série - Tome 3 : Titre de l'album »
-  const m=main.match(/^(.+?)\.\s+\[?(?:t(?:ome)?\.?\s*)?0*(\d{1,3})\]?\s*(?:[,:;]\s*(.*))?$/i);
-  return m?m[1].trim()+' - Tome '+m[2]+(m[3]?' : '+m[3].trim():''):main;
-}
+/* Sources : BnF (SRU, notices UNIMARC « marcxchange »), Google Books, Open Library */
+const MXC='info:lc/xmlns/marcxchange-v2';
+const tidy=t=>String(t||'').replace(/[\u0080-\u009f]/g,'').replace(/\s+/g,' ').trim();
+const unb=t=>tidy(t).replace(/^\[(.*)\]$/,'$1').replace(/[\s,;:\/.]+$/,'').trim();
 function fromBnf(doc){
   const out=[];
-  for(const rec of doc.getElementsByTagNameNS('*','recordData')){
-    const g=n=>[...rec.getElementsByTagNameNS(DCNS,n)].map(e=>e.textContent.trim()).filter(Boolean);
-    const t=(g('title')[0]||'').replace(/\s*\[[^\]]*imprim[^\]]*\]/i,'').replace(/\s+/g,' ').trim();
-    if(!t)continue;
-    const [main,...rest]=t.split(/\s+\/\s+/);
-    const pub=(g('publisher')[0]||'').split(/\s+:\s+/).pop().replace(/,?\s*(?:DL\s*)?\d{4}.*$/,'').replace(/[\s,;.]+$/,'').trim();
-    out.push({title:fromIsbd(main.trim()),subtitle:'',publisher:pub,resp:rest.join(' / '),authors:[],categories:[],source:'BnF'});
+  for(const rec of doc.getElementsByTagNameNS(MXC,'record')){
+    const ty=rec.getAttribute('type');
+    if(ty&&ty!=='Bibliographic')continue;
+    const all=[...rec.getElementsByTagNameNS(MXC,'datafield')];
+    const fields=tag=>all.filter(f=>f.getAttribute('tag')===tag);
+    const subs=(f,c)=>f?[...f.getElementsByTagNameNS(MXC,'subfield')].filter(x=>x.getAttribute('code')===c).map(x=>tidy(x.textContent)).filter(Boolean):[];
+    const f200=fields('200')[0];if(!f200)continue;
+    const a=unb(subs(f200,'a')[0]),e=unb(subs(f200,'e')[0]),hh=unb(subs(f200,'h')[0]),ii=unb(subs(f200,'i')[0]);
+    if(!a&&!ii)continue;
+    const f461=fields('461').find(f=>subs(f,'t').length),serie=f461?unb(subs(f461,'t')[0]):'';
+    let vols=parseVols(f461?subs(f461,'v')[0]:'');
+    if(!vols.length)vols=parseVols(hh);
+    let series=serie||a,edition=EDRE.test(e)?e:'';
+    if(!vols.length){const p=parseBook(a,ii,true);vols=p.vols;if(!serie)series=p.series;if(!edition)edition=p.edition;}
+    if(vols.length>1&&!edition)edition='Intégrale';
+    edition=cap(edition);
+    const pf=fields('214').find(f=>f.getAttribute('ind2')==='0')||fields('210')[0]||fields('214').find(f=>f.getAttribute('ind2')!=='3');
+    const people=['700','701','702'].flatMap(fields).map(f=>({name:unb([subs(f,'b')[0],subs(f,'a')[0]].filter(Boolean).join(' ')),code:subs(f,'4')[0]||''})).filter(x=>x.name);
+    out.push({title:[a,hh,ii].filter(Boolean).join(' – ')+(e?' ('+e+')':''),subtitle:'',publisher:unb(subs(pf,'c')[0]),
+      resp:[...subs(f200,'f'),...subs(f200,'g')],people,authors:[],categories:[],pre:{series,vols,edition},source:'BnF'});
   }
   return out;
 }
@@ -492,16 +523,21 @@ function fromOL(j,isbn){
   const w=j&&j['ISBN:'+isbn];
   return w&&w.title?[{title:String(w.title),subtitle:String(w.subtitle||''),publisher:String((w.publishers&&w.publishers[0]&&w.publishers[0].name)||''),authors:(w.authors||[]).map(a=>String(a.name||'')).filter(Boolean),categories:[],source:'Open Library'}]:[];
 }
-function roles(resp){   // « texte de A ; dessins de B » -> scénariste, dessinateur
+function roles(resp,people){   // « scénario, A ; dessin, B » -> scénariste, dessinateur (texte d'abord, puis codes de fonction 070 / 440)
   let sc='',de='';
-  const nm=p=>p.replace(/^.*?\b(?:dessins?|illustrations?|sc[ée]narios?|textes?|histoires?|r[ée]cits?)\b(?:\s+(?:et|&)\s+\w+)?\s*(?:de|d['’]|par)\s*/i,'').replace(/\s+et\s+/g,', ').replace(/[\[\]]/g,'').trim();
-  for(const p of String(resp||'').split(/\s*;\s*/)){
+  const RW='dessins?|illustrations?|sc[ée]narios?|textes?|histoires?|r[ée]cits?';
+  const nm=p=>p.replace(new RegExp('^.*?\\b(?:'+RW+')\\b(?:\\s+(?:et|&)\\s+\\w+)?(?:\\s*[,:]\\s*|\\s+de\\s+|\\s+d[\'’]\\s*|\\s+par\\s+)','i'),'').replace(new RegExp('^(?:'+RW+')\\s+','i'),'').replace(/\s+et\s+/g,', ').replace(/[\[\]]/g,'').trim();
+  const list=(Array.isArray(resp)?resp:[resp]).flatMap(x=>String(x||'').split(/\s*;\s*/));
+  for(const p of list){
     const d=/\b(dessins?|illustrations?)\b/i.test(p),s=/\b(sc[ée]narios?|textes?|histoires?|r[ée]cits?)\b/i.test(p);
     if(!d&&!s)continue;
     const n=nm(p);if(!n)continue;
     if(s&&!sc)sc=n;
     if(d&&!de)de=n;
   }
+  const ps=Array.isArray(people)?people:[];
+  if(!sc){const x=ps.find(x=>x.code==='070');if(x)sc=x.name;}
+  if(!de){const x=ps.find(x=>x.code==='440');if(x)de=x.name;}
   return{sc,de};
 }
 async function fetchSrc(url,signal,xml){
@@ -517,9 +553,9 @@ async function fetchSrc(url,signal,xml){
   }
 }
 async function lookupIsbn(isbn,signal){
-  const q=encodeURIComponent('bib.fuzzyIsbn all "'+isbn+'"');
+  const q=encodeURIComponent('bib.fuzzyISBN all "'+isbn+'"');
   const src={
-    bnf:async()=>{const r=await fetchSrc('https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query='+q+'&recordSchema=dublincore&maximumRecords=5',signal,true);return{r,list:r.data?fromBnf(r.data):[]};},
+    bnf:async()=>{const r=await fetchSrc('https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query='+q+'&maximumRecords=5',signal,true);return{r,list:r.data?fromBnf(r.data):[]};},
     goo:async()=>{const r=await fetchSrc('https://www.googleapis.com/books/v1/volumes?q=isbn:'+isbn+'&maxResults=1',signal,false);return{r,list:r.data?fromGoogle(r.data):[]};},
     ol:async()=>{const r=await fetchSrc('https://openlibrary.org/api/books?bibkeys=ISBN:'+isbn+'&format=json&jscmd=data',signal,false);return{r,list:r.data?fromOL(r.data,isbn):[]};}
   };
@@ -531,10 +567,11 @@ async function lookupIsbn(isbn,signal){
     if(bad.length>=runs.length)throw{code:bad.some(x=>x.r.err==='net')?'offline':'http'};
     return{none:true,partial:bad.length>0};
   }
-  const best=all.find(b=>parseBook(b.title,b.subtitle).vol>0)||all[0];
+  const best=all.find(b=>infoOf(b).vols.length)||all[0];
+  const who=all.find(b=>(b.resp&&b.resp.length)||(b.people&&b.people.length))||{};
   return{title:best.title,subtitle:best.subtitle,source:best.source,
     publisher:best.publisher||(all.find(b=>b.publisher)||{}).publisher||'',
-    resp:(all.find(b=>b.resp)||{}).resp||'',
+    resp:who.resp||[],people:who.people||[],pre:best.pre||null,
     authors:best.authors||[],
     categories:all.flatMap(b=>b.categories||[])};
 }
@@ -620,61 +657,64 @@ async function showIsbn(isbn){
         h('button',{class:'ghost',onclick:()=>{closeRes();openScanner();}},'Scanner un autre')));
     return;
   }
-  const p=parseBook(book.title,book.subtitle);
+  const p=infoOf(book);
   const sin=h('input',{id:'scanser',type:'text',maxlength:'120','aria-label':'Série'});sin.value=p.series;
-  const vin=h('input',{id:'scanvol',type:'number',inputmode:'numeric',min:'1',max:'999',placeholder:'N°','aria-label':'Numéro du tome'});
-  if(p.vol)vin.value=String(p.vol);
+  const vin=h('input',{id:'scanvol',type:'text',maxlength:'40',placeholder:'5 ou 5-8',autocomplete:'off','aria-label':'Numéro du tome (5) ou des tomes (5-8)'});
+  if(p.vols.length)vin.value=volsIn(p.vols);
   const typ=h('input',{id:'scantype',type:'text',list:'dl-type',maxlength:'40','aria-label':'Type'});
   const cur=()=>({series:sin.value.trim(),edition:p.edition});
   typ.value=guessType(book,findSeries(cur(),book.publisher));
   const hint=h('p',{class:'hint'}),list=h('div',{class:'acts'}),msg=h('p',{class:'fillnote',role:'status','aria-live':'polite'});
-  const num=()=>{const n=parseInt(vin.value,10);return n>=1&&n<=999?n:0;};
+  const vols=()=>parseVols(vin.value).filter(n=>n<=999);
+  const tomes=V=>(V.length>1?'les tomes ':'le tome ')+volsFr(V);
   const lab=(t,el,full)=>h('div',{style:full?'grid-column:1/-1':''},h('label',{},t),el);
-  function tickVol(s,n){
-    if(n>s.total){s.total=n;s.check=false;}
-    s.owned=[...s.owned,n].sort((a,b)=>a-b);
+  function tickVols(s,V){
+    const added=V.filter(n=>!s.owned.includes(n)),top=Math.max(...V);
+    if(top>s.total){s.total=top;s.check=false;}
+    s.owned=[...new Set([...s.owned,...V])].sort((a,b)=>a-b);
     change();
-    info(h('p',{class:'t'},'✓ Tome '+n+' ajouté'),h('p',{class:'sub'},name(s)+' : '+(s.total-missing(s).length)+' / '+s.total),
+    info(h('p',{class:'t'},'✓ '+cap(tomes(added).replace(/^les /,'').replace(/^le /,''))+(added.length>1?' ajoutés':' ajouté')),h('p',{class:'sub'},name(s)+' : '+(s.total-missing(s).length)+' / '+s.total),
       h('div',{class:'acts'},h('button',{class:'ghost strong',onclick:()=>{closeRes();openScanner();}},'Scanner un autre'),
         h('button',{class:'ghost',onclick:()=>{closeRes();open.clear();edit.clear();open.add(s.id);if(view==='grid')sheet=s.id;render();const e=document.querySelector('[data-id="'+s.id+'"]');if(e)e.scrollIntoView({block:'center'});}},'Voir la série')));
   }
   function draw(){
-    const n=num(),cands=findSeries(cur(),book.publisher);
+    const V=vols(),cands=findSeries(cur(),book.publisher);
     hint.textContent=cands.length?'Cette série est dans votre collection :':'Aucune série de votre collection ne correspond. Corrigez le nom ci-dessus si besoin.';
     list.replaceChildren(
       ...cands.map(s=>{
-        const own=n&&s.owned.includes(n);
-        const label=!n?'Indiquez le numéro du tome ci-dessus':own?'Tome '+n+' déjà possédé · '+name(s):n>s.total?'Ajouter le tome '+n+' à '+name(s)+' (la série passe à '+n+' tomes)':'Cocher le tome '+n+' de '+name(s)+(s.editeur?' · '+s.editeur:'');
-        const b=h('button',{class:'ghost'+(n&&!own?' strong':''),style:'text-align:left',onclick:()=>tickVol(s,num())},label);
-        b.disabled=!n||own;return b;
+        const todo=V.filter(n=>!s.owned.includes(n)),top=V.length?Math.max(...V):0,had=V.length-todo.length;
+        const label=!V.length?'Indiquez le numéro du tome ci-dessus':!todo.length?(V.length>1?'Tomes ':'Tome ')+volsFr(V)+' déjà possédé'+(V.length>1?'s':'')+' · '+name(s):top>s.total?'Ajouter '+tomes(V)+' à '+name(s)+' (la série passe à '+top+' tomes)':'Cocher '+tomes(V)+' de '+name(s)+(had?' ('+had+' déjà possédé'+(had>1?'s':'')+')':'')+(s.editeur?' · '+s.editeur:'');
+        const b=h('button',{class:'ghost'+(V.length&&todo.length?' strong':''),style:'text-align:left',onclick:()=>tickVols(s,vols())},label);
+        b.disabled=!V.length||!todo.length;return b;
       }),
-      h('button',{class:'ghost',onclick:()=>{const v=num(),t=typ.value.trim(),c=cur();closeRes();newFromScan(c,book,isbn,v,t);}},cands.length?'Plutôt une nouvelle série':'Ajouter comme nouvelle série'));
+      h('button',{class:'ghost',onclick:()=>{const v=vols(),t=typ.value.trim(),c=cur();closeRes();newFromScan(c,book,isbn,v,t);}},cands.length?'Plutôt une nouvelle série':'Ajouter comme nouvelle série'));
   }
   sin.addEventListener('input',draw);vin.addEventListener('input',draw);
   info(h('p',{class:'t'},book.title),
     h('p',{class:'sub'},[book.publisher,'ISBN '+isbn,book.source].filter(Boolean).join(' · ')),
-    h('div',{class:'meta'},lab('Série',sin,true),lab('Tome',vin),lab('Type',typ)),
+    h('div',{class:'meta'},lab('Série',sin,true),lab('Tome(s)',vin),lab('Type',typ)),
     hint,list,msg);
   draw();
 }
-function newFromScan(p,book,isbn,vol,type){
+function newFromScan(p,book,isbn,vols,type){
+  const V=vols||[];
   const f=$('#add');f.reset();showForm(true);
   $('#title').value=p.series||'';
   if(book.publisher)$('#ed').value=book.publisher;
   if(p.edition)$('#edn').value=p.edition;
   if(type)$('#type').value=type;
-  const r=roles(book.resp);
+  const r=roles(book.resp,book.people);
   if(r.sc)$('#sc').value=r.sc;
   if(r.de)$('#de').value=r.de;
-  pendingVol=vol||0;
-  if(vol)$('#total').value=String(vol);
+  pendingVol=V;
+  if(V.length)$('#total').value=String(Math.max(...V));
   else if(p.series){$('#total').value='1';$('#have').value='1';}
-  $('#scannote').textContent=vol?'Tome scanné : '+vol+'. Il sera coché à l’ajout ; vérifiez le nombre de tomes parus.':p.series?'Aucun numéro de tome détecté : traité comme un album unique (1 tome, possédé). Corrigez le nombre de tomes si c’est une série.':'ISBN '+isbn+' : renseignez le titre à la main.';
+  $('#scannote').textContent=V.length?(V.length>1?'Tomes scannés : '+volsFr(V)+'. Ils seront cochés':'Tome scanné : '+V[0]+'. Il sera coché')+' à l’ajout ; vérifiez le nombre de tomes parus.':p.series?'Aucun numéro de tome détecté : traité comme un album unique (1 tome, possédé). Corrigez le nombre de tomes si c’est une série.':'ISBN '+isbn+' : renseignez le titre à la main.';
   $('#title').blur();
   if(p.series&&MANGA_RE.test(type||''))$('#title').dispatchEvent(new Event('change'));   // AniList : mangas seulement
   window.scrollTo({top:0,behavior:'smooth'});
 }
-$('#add').addEventListener('reset',()=>{pendingVol=0;$('#scannote').textContent='';});
+$('#add').addEventListener('reset',()=>{pendingVol=[];$('#scannote').textContent='';});
 $('#scanbtn').addEventListener('click',openScanner);
 
 const up=$('#up');
