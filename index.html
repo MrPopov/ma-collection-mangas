@@ -132,7 +132,7 @@ a.ghost{color:inherit;text-decoration:none;font:inherit}
 </div>
 <section class="card bk" id="bk" hidden>
   <p class="hint" style="margin-top:0">Vos données sont stockées sur cet appareil : vider les données du navigateur les efface. Gardez-en une copie ailleurs.</p>
-  <div class="acts" style="margin-top:0"><button class="ghost strong" id="snd">Envoyer la sauvegarde…</button><button class="ghost" id="exp">Exporter la collection</button><button class="ghost" id="imp">Importer une sauvegarde</button></div>
+  <div class="acts" style="margin-top:0"><button class="ghost strong" id="exp">Exporter la collection</button><button class="ghost" id="imp">Importer une sauvegarde</button></div>
   <input type="file" id="impf" accept="application/json,.json" hidden>
   <details class="gh" id="gh">
     <summary id="ghsum">Sauvegarde automatique (GitHub)</summary>
@@ -878,7 +878,6 @@ async function sendBackup(){
   download(f);markBackedUp();notify('Le partage n’est pas disponible ici : la sauvegarde a été téléchargée dans vos fichiers.');
 }
 $('#gear').addEventListener('click',()=>{const b=$('#bk');b.hidden=!b.hidden;$('#gear').setAttribute('aria-expanded',String(!b.hidden));});
-$('#snd').addEventListener('click',sendBackup);
 $('#remindgo').addEventListener('click',sendBackup);
 $('#remindlater').addEventListener('click',()=>{lsSet(SKEY,new Date(Date.now()+DAY).toISOString());updateRemind();});
 $('#exp').addEventListener('click',()=>{download(backupFile());markBackedUp();notify('Sauvegarde exportée : '+counts()+'.');});
