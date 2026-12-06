@@ -970,7 +970,7 @@ async function ghPush(){
   try{
     await ghPrivate(repo);
     const when=new Date().toISOString();
-    const note=sha=>{if(sha)ghSaveCfg(cfg,{head:sha});};
+    const note=sha=>{if(sha&&!cfg.shead)ghSaveCfg(cfg,{head:sha});};   // pas tant qu'une mise à jour des couvertures est inachevée
     if(needS)note(await ghPut(repo,'collection.json',JSON.stringify({format:'mangas-collection',version:1,savedAt:when,series})));
     if(needC)note(await ghPut(repo,'covers.json',JSON.stringify({format:'mangas-covers',version:1,savedAt:when,covers})));
     for(const id of needT){
@@ -1003,7 +1003,7 @@ $('#ghon').addEventListener('click',async()=>{
   if(!tok){say('Collez le jeton d’accès GitHub.');return;}
   if(!TOKEN.test(tok)){say(GHERR.format);return;}
   const prev=ghCfg;
-  ghCfg={repo,token:tok,last:prev&&prev.repo===repo?prev.last:'',head:prev&&prev.repo===repo?prev.head||'':''};ghChecked=true;
+  ghCfg={repo,token:tok,last:prev&&prev.repo===repo?prev.last:'',head:prev&&prev.repo===repo?prev.head||'':'',shead:prev&&prev.repo===repo?prev.shead||'':''};ghChecked=true;
   btn.disabled=true;say('Vérification du dépôt…');
   try{await ghPrivate(repo);}
   catch(e){ghCfg=prev;btn.disabled=false;say(GHERR[e&&e.code]||GHERR.http);return;}
@@ -1026,15 +1026,15 @@ async function ghHead(){
   const l=await r.json();
   return Array.isArray(l)&&l[0]&&typeof l[0].sha==='string'?l[0].sha:'';
 }
-async function ghChanged(base,head){
-  if(!base)return true;
+async function ghDiff(base,head){   // null = on ne sait pas (tout relire) ; sinon la liste des fichiers de données modifiés
+  if(!base)return null;
   try{
     const r=await gh('/repos/'+ghCfg.repo+'/compare/'+base+'...'+head);
-    if(!r.ok)return true;
+    if(!r.ok)return null;
     const j=await r.json();
-    if(!Array.isArray(j.files)||j.files.length>=300)return true;
-    return j.files.some(f=>GHFILE.test(f.filename||'')||GHFILE.test(f.previous_filename||''));
-  }catch(e){return true;}
+    if(!Array.isArray(j.files)||j.files.length>=300)return null;
+    return j.files.filter(f=>GHFILE.test(f.filename||'')).map(f=>({filename:f.filename,status:f.status||''}));
+  }catch(e){return null;}
 }
 async function ghLoadBackup(say){
   const repo=ghCfg.repo;
@@ -1075,15 +1075,96 @@ $('#ghrest').addEventListener('click',async()=>{
   }catch(e){say(e&&e.code?GHERR[e.code]:'Sauvegarde GitHub illisible : rien n’a été modifié.');}
   finally{btn.disabled=!ghCfg;}
 });
-async function ghTake(cfg,head){
-  ghSet('busy','Lecture de la sauvegarde GitHub…');
-  const bk=await ghLoadBackup(t=>{$('#ghnote').textContent=t;});
+/* Mise à jour en deux temps : les séries d'abord (rapide), puis les couvertures en arrière-plan */
+const okImg2=v=>typeof v==='string'&&v.startsWith('data:image/');
+async function ghApplySeries(ns,discard){
+  const byId=new Map(ns.map(s=>[s.id,s])),gone=[];
+  for(const k of Object.keys(covers))if(!byId.has(k)){delete covers[k];gone.push(k);}
+  for(const k of Object.keys(tcov)){const x=tomeKey(k),sr=x&&byId.get(x.id);if(!sr||x.n>sr.total){delete tcov[k];gone.push(k);}}
+  series=ns;tomeSel=null;confirmId=null;
+  for(const id of [...open])if(!byId.has(id))open.delete(id);
+  for(const id of [...edit])if(!byId.has(id))edit.delete(id);
+  save();
+  pend.s=false;if(discard)pend=noPend();
+  savePend();clearTimeout(ghTimer);
+  render();
+  try{for(const k of gone)await IDB.del(k);}catch(e){}
+}
+async function ghSetTomes(id,cv){
+  const s=series.find(x=>x.id===id);
+  if(!s||pend.t[id])return;                                  // modifié ici entre-temps : la version de cet appareil l'emporte
+  const keep={};
+  for(const n in cv){if(/^\d{1,3}$/.test(n)&&+n>=1&&+n<=s.total&&okImg2(cv[n]))keep[+n]=cv[n];}
+  for(const k of Object.keys(tcov)){const x=tomeKey(k);if(x&&x.id===id&&!(x.n in keep)){delete tcov[k];try{await IDB.del(k);}catch(e){}}}
+  for(const n in keep){const k=tk(s,n);tcov[k]=keep[n];try{await IDB.set(k,keep[n]);}catch(e){}}
+  if(open.has(id)||sheet===id)render();
+}
+async function ghPullCovers(cfg,changed,say){
+  const repo=cfg.repo,want=f=>!changed||changed.some(x=>x.filename===f),live=()=>ghCfg===cfg;
+  if(want('covers.json')&&!pend.c){
+    say('Couvertures des séries…');
+    const b=await gh('/repos/'+repo+'/contents/covers.json',{raw:true});
+    if(b.ok){
+      let cv={};try{cv=JSON.parse(await b.text()).covers||{};}catch(e){}
+      if(!live())return;
+      const ids=new Set(series.map(s=>s.id));
+      for(const k of Object.keys(covers))if(!okImg2(cv[k])){delete covers[k];try{await IDB.del(k);}catch(e){}}
+      for(const k of Object.keys(cv))if(ids.has(k)&&okImg2(cv[k])){covers[k]=cv[k];try{await IDB.set(k,cv[k]);}catch(e){}}
+      render();
+    }else if(b.status!==404)throw{code:codeOf(b)};
+  }
+  let todo=[];
+  if(!changed){
+    const dl=await gh('/repos/'+repo+'/contents/tomes');
+    if(dl.ok){const l=await dl.json();todo=(Array.isArray(l)?l:[]).filter(f=>f&&f.type==='file'&&/^[A-Za-z0-9_-]+\.json$/.test(f.name)).map(f=>({name:f.name,removed:false}));}
+    else if(dl.status!==404)throw{code:codeOf(dl)};
+  }else todo=changed.map(x=>{const m=/^tomes\/([A-Za-z0-9_-]+\.json)$/.exec(x.filename);return m?{name:m[1],removed:x.status==='removed'}:null;}).filter(Boolean);
+  const q=todo.slice(),total=todo.length,seen=new Set();let done=0;
+  const show=()=>say('Couvertures de tomes : '+done+' / '+total+'…');
+  if(total)show();
+  const work=async()=>{
+    try{
+      while(q.length&&live()){
+        const f=q.shift();
+        if(f.removed){for(const s of series)if(tomeFile(s.id)+'.json'===f.name)await ghSetTomes(s.id,{});}
+        else{
+          const r=await gh('/repos/'+repo+'/contents/tomes/'+f.name,{raw:true});
+          if(r.ok){
+            let j=null;try{j=JSON.parse(await r.text());}catch(e){}
+            if(j&&typeof j.id==='string'&&j.covers&&typeof j.covers==='object'){seen.add(j.id);await ghSetTomes(j.id,j.covers);}
+          }else if(r.status!==404)throw{code:codeOf(r)};
+        }
+        done++;show();
+      }
+    }catch(e){q.length=0;throw e;}
+  };
+  await Promise.all([work(),work(),work(),work()]);
+  if(!changed&&live()){const ids=new Set();for(const k of Object.keys(tcov)){const x=tomeKey(k);if(x)ids.add(x.id);}for(const id of ids)if(!seen.has(id))await ghSetTomes(id,{});}
+  render();
+}
+async function ghPull(cfg,head,changed,resume,discard){
+  const say=t=>{setStatus(t);$('#ghnote').textContent=t;};
+  let savedAt='';
+  if(!resume&&(!changed||changed.some(x=>x.filename==='collection.json'))){
+    say('Lecture des séries sur GitHub…');
+    const a=await gh('/repos/'+cfg.repo+'/contents/collection.json',{raw:true});
+    if(a.status===404){if(!changed){ghSaveCfg(cfg,{head});say('');return false;}}
+    else{
+      if(!a.ok)throw{code:codeOf(a)};
+      const d=JSON.parse(await a.text()),ns=clean(d&&d.series);
+      if(!ns.length)throw new Error('vide');
+      if(ghCfg!==cfg)return false;
+      savedAt=typeof d.savedAt==='string'&&!isNaN(new Date(d.savedAt))?d.savedAt:'';
+      await ghApplySeries(ns,discard);
+      ghSaveCfg(cfg,{shead:head});
+      say('Séries mises à jour depuis GitHub : '+series.length+'. Couvertures en cours…');
+    }
+  }
+  await ghPullCovers(cfg,changed,say);
   if(ghCfg!==cfg)return false;
-  if(!bk){ghSaveCfg(cfg,{head});ghSet(anyPend()?'pending':'ok','');return false;}
-  const r=await applyBackup({series:bk.series,covers:bk.covers,tomeCovers:bk.tomeCovers},true,true);
-  if(!r)return false;
-  ghSaveCfg(cfg,{head,last:bk.savedAt||new Date().toISOString()});
-  const m='Collection mise à jour depuis la sauvegarde GitHub'+(bk.savedAt?' du '+fmt(bk.savedAt):'')+' : '+r.n+' séries, '+cvTxt(r.c,r.t)+'.';
+  ghSaveCfg(cfg,{head,shead:'',last:savedAt||new Date().toISOString()});
+  markBackedUp();
+  const m='Collection mise à jour depuis la sauvegarde GitHub'+(savedAt?' du '+fmt(savedAt):'')+' : '+counts()+'.';
   ghSet('ok',m);notify(m);setStatus(m);
   return true;
 }
@@ -1112,15 +1193,21 @@ async function ghCheck(force){
     const head=await ghHead();
     if(ghCfg!==cfg||!head)return;
     if(head!==cfg.head){
-      let take=true;
-      if(!cfg.head&&series.length)take=false;
-      else if(!await ghChanged(cfg.head,head))take=false;
-      else if(anyPend()&&!confirm(GHCONF))take=false;
-      if(take)restored=await ghTake(cfg,head);else ghSaveCfg(cfg,{head});
+      let take=true,changed=null;
+      const resume=cfg.shead===head,discard=anyPend()&&!resume;   // resume : les séries sont déjà à jour, il reste les couvertures
+      if(!resume&&!cfg.head&&series.length)take=false;
+      else{
+        changed=await ghDiff(cfg.head,head);
+        if(!resume){
+          if(changed&&!changed.length)take=false;
+          else if(discard&&!confirm(GHCONF))take=false;
+        }
+      }
+      if(take)restored=await ghPull(cfg,head,changed,resume,discard);else ghSaveCfg(cfg,{head,shead:''});
     }
     if(!restored&&ghCfg===cfg)await ghHealTomes(cfg);
   }catch(e){
-    if(ghSt==='busy')ghSet(anyPend()?'pending':'ok','');
+    setStatus(statusText());
   }finally{
     ghChecking=false;ghChecked=true;
     if(ghCfg&&anyPend())ghSchedule(1000);
@@ -1133,7 +1220,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 
 /* Démarrage */
-try{const c=JSON.parse(lsGet(GKEY)||'null');if(c&&REPO.test(c.repo)&&TOKEN.test(c.token))ghCfg={repo:c.repo,token:c.token,last:typeof c.last==='string'?c.last:'',head:typeof c.head==='string'?c.head:''};}catch(e){}
+try{const c=JSON.parse(lsGet(GKEY)||'null');if(c&&REPO.test(c.repo)&&TOKEN.test(c.token))ghCfg={repo:c.repo,token:c.token,last:typeof c.last==='string'?c.last:'',head:typeof c.head==='string'?c.head:'',shead:typeof c.shead==='string'?c.shead:''};}catch(e){}
 try{const p=JSON.parse(lsGet(PKEY)||'null');if(p)pend={s:!!p.s,c:!!p.c,t:(p.t&&typeof p.t==='object')?Object.fromEntries(Object.keys(p.t).filter(k=>p.t[k]).map(k=>[k,true])):{}};}catch(e){}
 if(series.length&&!lsGet(BKEY)&&!lsGet(DKEY))markDirty();
 ghSt=ghCfg?(anyPend()?'pending':'ok'):'';
