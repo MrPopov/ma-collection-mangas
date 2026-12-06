@@ -876,19 +876,21 @@ $('#remindlater').addEventListener('click',()=>{lsSet(SKEY,new Date(Date.now()+D
 $('#exp').addEventListener('click',()=>{download(backupFile());markBackedUp();notify('Sauvegarde exportée : '+counts()+'.');});
 
 /* Restauration (fichier ou GitHub) */
-async function applyBackup(d,fromGH){
+async function applyBackup(d,fromGH,silent){
   const ns=clean(d&&d.series);
   if(!ns.length)throw new Error('vide');
   const nc={},nt={},byId=new Map(ns.map(s=>[s.id,s]));
   const okImg=v=>typeof v==='string'&&v.startsWith('data:image/');
   if(d.covers&&typeof d.covers==='object')for(const k of Object.keys(d.covers)){if(okImg(d.covers[k])&&byId.has(k))nc[k]=d.covers[k];}
   if(d.tomeCovers&&typeof d.tomeCovers==='object')for(const k of Object.keys(d.tomeCovers)){const t=tomeKey(k),sr=t&&byId.get(t.id);if(okImg(d.tomeCovers[k])&&sr&&t.n>=1&&t.n<=sr.total)nt[k]=d.tomeCovers[k];}
-  if(series.length&&!confirm('Remplacer la collection actuelle ('+series.length+' séries) par la sauvegarde ('+ns.length+' séries) ?'))return null;
+  if(series.length&&!silent&&!confirm('Remplacer la collection actuelle ('+series.length+' séries) par la sauvegarde ('+ns.length+' séries) ?'))return null;
+  const tids=new Set();for(const k of Object.keys(tcov).concat(Object.keys(nt))){const x=tomeKey(k);if(x)tids.add(x.id);}
   series=ns;covers=nc;tcov=nt;tomeSel=null;open.clear();edit.clear();sheet=null;confirmId=null;
   let cvErr=false;
   try{await IDB.clear();for(const k in nc)await IDB.set(k,nc[k]);for(const k in nt)await IDB.set(k,nt[k]);}catch(err){cvErr=true;}
   save();coversChanged();render();
   if(fromGH){clearTimeout(ghTimer);pend=noPend();savePend();}
+  else if(ghCfg){for(const id of tids)pend.t[id]=true;savePend();ghSchedule();}
   markBackedUp();
   return{n:ns.length,c:Object.keys(nc).length,t:Object.keys(nt).length,cvErr};
 }
@@ -903,6 +905,9 @@ $('#impf').addEventListener('change',async e=>{
 });
 
 /* Sauvegarde automatique vers un dépôt GitHub privé */
+let ghChecked=true,ghChecking=false,ghCheckAt=0;
+const HKEY='mangas-gh-tm1',GHFILE=/^(collection\.json|covers\.json|tomes\/[^/]+\.json)$/;
+const GHCONF='La sauvegarde GitHub a été modifiée depuis un autre appareil, et cet appareil a aussi des modifications pas encore envoyées.\n\nOK : reprendre la version GitHub (les modifications de cet appareil seront perdues).\nAnnuler : garder cet appareil (GitHub sera remplacé au prochain envoi).';
 const savePend=()=>lsSet(PKEY,JSON.stringify(pend));
 const anyPend=()=>pend.s||pend.c||Object.keys(pend.t).length>0;
 const noPend=()=>({s:false,c:false,t:{}});
@@ -923,7 +928,7 @@ function renderGh(){
 }
 function codeOf(r){
   if(r.status===401)return 'auth';
-  if(r.status===403)return r.headers.get('x-ratelimit-remaining')==='0'?'rate':'perm';
+  if(r.status===403)return(r.headers.get('x-ratelimit-remaining')==='0'||r.headers.get('retry-after'))?'rate':'perm';
   if(r.status===429)return 'rate';
   if(r.status===404)return 'notfound';
   if(r.status===409||r.status===422)return 'conflict';
@@ -946,13 +951,14 @@ async function ghPut(repo,path,text){
     const g=await gh('/repos/'+repo+'/contents/'+path);
     if(g.ok)sha=(await g.json()).sha;else if(g.status!==404)throw{code:codeOf(g)};
     const r=await gh('/repos/'+repo+'/contents/'+path,{method:'PUT',body:{message:'Sauvegarde '+new Date().toISOString().slice(0,16).replace('T',' '),content:b64(text),...(sha?{sha}:{})}});
-    if(r.ok)return;
+    if(r.ok){try{return(await r.json()).commit.sha||'';}catch(e){return '';}}
     const c=codeOf(r);
     if(c!=='conflict'||k)throw{code:c};
   }
 }
 async function ghPush(){
   if(!ghCfg||ghBusy||!anyPend())return;
+  if(ghChecking||!ghChecked){ghSchedule(1500);return;}
   if(coversOk===null){ghSchedule(1000);return;}
   if(!coversOk&&(pend.c||Object.keys(pend.t).length)){pend.c=false;pend.t={};savePend();}
   if(!series.length){pend=noPend();savePend();ghSet('ok','Collection vide : rien n’est envoyé. Pour retrouver une sauvegarde existante, touchez « Restaurer depuis GitHub ».');return;}
@@ -964,12 +970,14 @@ async function ghPush(){
   try{
     await ghPrivate(repo);
     const when=new Date().toISOString();
-    if(needS)await ghPut(repo,'collection.json',JSON.stringify({format:'mangas-collection',version:1,savedAt:when,series}));
-    if(needC)await ghPut(repo,'covers.json',JSON.stringify({format:'mangas-covers',version:1,savedAt:when,covers}));
+    const note=sha=>{if(sha)ghSaveCfg(cfg,{head:sha});};
+    if(needS)note(await ghPut(repo,'collection.json',JSON.stringify({format:'mangas-collection',version:1,savedAt:when,series})));
+    if(needC)note(await ghPut(repo,'covers.json',JSON.stringify({format:'mangas-covers',version:1,savedAt:when,covers})));
     for(const id of needT){
       const sr=series.find(x=>x.id===id);if(!sr)continue;
       const cv={};for(let i=1;i<=sr.total;i++){const d=tcov[tk(sr,i)];if(d)cv[i]=d;}
-      await ghPut(repo,'tomes/'+tomeFile(id)+'.json',JSON.stringify({format:'mangas-tomes',version:1,savedAt:when,id,covers:cv}));
+      note(await ghPut(repo,'tomes/'+tomeFile(id)+'.json',JSON.stringify({format:'mangas-tomes',version:1,savedAt:when,id,covers:cv})));
+      if(ghCfg===cfg&&(revTm[id]||0)===pt[id]){delete pend.t[id];savePend();}   // fait : une coupure ne refait pas tout
     }
     if(ghCfg!==cfg)return;
     if(needS&&revS===ps)pend.s=false;
@@ -995,7 +1003,7 @@ $('#ghon').addEventListener('click',async()=>{
   if(!tok){say('Collez le jeton d’accès GitHub.');return;}
   if(!TOKEN.test(tok)){say(GHERR.format);return;}
   const prev=ghCfg;
-  ghCfg={repo,token:tok,last:prev&&prev.repo===repo?prev.last:''};
+  ghCfg={repo,token:tok,last:prev&&prev.repo===repo?prev.last:'',head:prev&&prev.repo===repo?prev.head||'':''};ghChecked=true;
   btn.disabled=true;say('Vérification du dépôt…');
   try{await ghPrivate(repo);}
   catch(e){ghCfg=prev;btn.disabled=false;say(GHERR[e&&e.code]||GHERR.http);return;}
@@ -1009,45 +1017,123 @@ $('#ghoff').addEventListener('click',()=>{
   $('#ghtok').value='';renderGh();setStatus(statusText());
   $('#ghnote').textContent='Sauvegarde GitHub désactivée. Le jeton a été effacé de cet appareil : révoquez-le aussi sur GitHub si vous ne vous en servez plus.';
 });
+/* Restauration depuis GitHub : à la demande, ou automatiquement quand le dépôt est plus récent */
+function ghSaveCfg(cfg,patch){if(ghCfg!==cfg)return;Object.assign(cfg,patch);lsSet(GKEY,JSON.stringify(cfg));}
+async function ghHead(){
+  const r=await gh('/repos/'+ghCfg.repo+'/commits?per_page=1');
+  if(r.status===409)return '';
+  if(!r.ok)throw{code:codeOf(r)};
+  const l=await r.json();
+  return Array.isArray(l)&&l[0]&&typeof l[0].sha==='string'?l[0].sha:'';
+}
+async function ghChanged(base,head){
+  if(!base)return true;
+  try{
+    const r=await gh('/repos/'+ghCfg.repo+'/compare/'+base+'...'+head);
+    if(!r.ok)return true;
+    const j=await r.json();
+    if(!Array.isArray(j.files)||j.files.length>=300)return true;
+    return j.files.some(f=>GHFILE.test(f.filename||'')||GHFILE.test(f.previous_filename||''));
+  }catch(e){return true;}
+}
+async function ghLoadBackup(say){
+  const repo=ghCfg.repo;
+  const a=await gh('/repos/'+repo+'/contents/collection.json',{raw:true});
+  if(a.status===404)return null;
+  if(!a.ok)throw{code:codeOf(a)};
+  const d=JSON.parse(await a.text());
+  const b=await gh('/repos/'+repo+'/contents/covers.json',{raw:true});
+  let cv={};
+  if(b.ok){try{cv=JSON.parse(await b.text()).covers||{};}catch(e){}}else if(b.status!==404)throw{code:codeOf(b)};
+  const tc={},dl=await gh('/repos/'+repo+'/contents/tomes');
+  if(dl.ok){
+    const list=await dl.json(),files=(Array.isArray(list)?list:[]).filter(f=>f&&f.type==='file'&&/^[A-Za-z0-9_-]+\.json$/.test(f.name));
+    let i=0;
+    for(const f of files){
+      say('Lecture des couvertures de tomes : '+(++i)+' / '+files.length+'…');
+      const t=await gh('/repos/'+repo+'/contents/tomes/'+f.name,{raw:true});
+      if(!t.ok)throw{code:codeOf(t)};
+      try{const j=JSON.parse(await t.text());if(j&&typeof j.id==='string'&&j.covers&&typeof j.covers==='object')for(const n in j.covers)tc[j.id+':'+n]=j.covers[n];}catch(e){}
+    }
+  }else if(dl.status!==404)throw{code:codeOf(dl)};
+  return{series:d.series,covers:cv,tomeCovers:tc,savedAt:typeof d.savedAt==='string'&&!isNaN(new Date(d.savedAt))?d.savedAt:''};
+}
 $('#ghrest').addEventListener('click',async()=>{
   const say=t=>{$('#ghnote').textContent=t;},btn=$('#ghrest');
   if(!ghCfg){say('Renseignez d’abord le dépôt et le jeton.');return;}
   btn.disabled=true;say('Lecture de la sauvegarde sur GitHub…');
   try{
-    const repo=ghCfg.repo;
-    await ghPrivate(repo);
-    const a=await gh('/repos/'+repo+'/contents/collection.json',{raw:true});
-    if(a.status===404){say('Aucune sauvegarde trouvée dans ce dépôt.');return;}
-    if(!a.ok)throw{code:codeOf(a)};
-    const d=JSON.parse(await a.text());
-    const b=await gh('/repos/'+repo+'/contents/covers.json',{raw:true});
-    let cv={};
-    if(b.ok){try{cv=JSON.parse(await b.text()).covers||{};}catch(e){}}else if(b.status!==404)throw{code:codeOf(b)};
-    const tc={},dl=await gh('/repos/'+repo+'/contents/tomes');
-    if(dl.ok){
-      const list=await dl.json(),files=(Array.isArray(list)?list:[]).filter(f=>f&&f.type==='file'&&/^[A-Za-z0-9_-]+\.json$/.test(f.name));
-      let i=0;
-      for(const f of files){
-        say('Lecture des couvertures de tomes : '+(++i)+' / '+files.length+'…');
-        const t=await gh('/repos/'+repo+'/contents/tomes/'+f.name,{raw:true});
-        if(!t.ok)throw{code:codeOf(t)};
-        try{const j=JSON.parse(await t.text());if(j&&typeof j.id==='string'&&j.covers&&typeof j.covers==='object')for(const n in j.covers)tc[j.id+':'+n]=j.covers[n];}catch(e){}
-      }
-    }else if(dl.status!==404)throw{code:codeOf(dl)};
-    const r=await applyBackup({series:d.series,covers:cv,tomeCovers:tc},true);
+    const cfg=ghCfg;
+    await ghPrivate(cfg.repo);
+    let head='';try{head=await ghHead();}catch(e){}
+    const bk=await ghLoadBackup(say);
+    if(!bk){say('Aucune sauvegarde trouvée dans ce dépôt.');return;}
+    const r=await applyBackup({series:bk.series,covers:bk.covers,tomeCovers:bk.tomeCovers},true);
+    if(r)ghSaveCfg(cfg,{head,last:bk.savedAt||new Date().toISOString()});
     say(r?'Restauré depuis GitHub : '+r.n+' séries, '+cvTxt(r.c,r.t)+'.':'');
     if(r)ghSet('ok','Restauré depuis GitHub : '+r.n+' séries, '+cvTxt(r.c,r.t)+'.');
   }catch(e){say(e&&e.code?GHERR[e.code]:'Sauvegarde GitHub illisible : rien n’a été modifié.');}
   finally{btn.disabled=!ghCfg;}
 });
-addEventListener('online',()=>{if(ghCfg&&anyPend())ghSchedule(1500);});
+async function ghTake(cfg,head){
+  ghSet('busy','Lecture de la sauvegarde GitHub…');
+  const bk=await ghLoadBackup(t=>{$('#ghnote').textContent=t;});
+  if(ghCfg!==cfg)return false;
+  if(!bk){ghSaveCfg(cfg,{head});ghSet(anyPend()?'pending':'ok','');return false;}
+  const r=await applyBackup({series:bk.series,covers:bk.covers,tomeCovers:bk.tomeCovers},true,true);
+  if(!r)return false;
+  ghSaveCfg(cfg,{head,last:bk.savedAt||new Date().toISOString()});
+  const m='Collection mise à jour depuis la sauvegarde GitHub'+(bk.savedAt?' du '+fmt(bk.savedAt):'')+' : '+r.n+' séries, '+cvTxt(r.c,r.t)+'.';
+  ghSet('ok',m);notify(m);setStatus(m);
+  return true;
+}
+/* Une seule fois : les couvertures de tomes importées avant cette version n'étaient pas envoyées vers GitHub */
+async function ghHealTomes(cfg){
+  if(lsGet(HKEY))return;
+  const ids=new Set();for(const k in tcov){const t=tomeKey(k);if(t)ids.add(t.id);}
+  const r=await gh('/repos/'+cfg.repo+'/contents/tomes');
+  let have=new Set();
+  if(r.ok){const l=await r.json();if(Array.isArray(l))have=new Set(l.filter(f=>f&&f.type==='file').map(f=>f.name));}
+  else if(r.status!==404)return;
+  if(ghCfg!==cfg)return;
+  let n=0;for(const id of ids)if(series.some(s=>s.id===id)&&!have.has(tomeFile(id)+'.json')){pend.t[id]=true;n++;}
+  if(n)savePend();
+  lsSet(HKEY,'1');
+}
+async function ghCheck(force){
+  if(!ghCfg||ghChecking||ghBusy)return;
+  if(!force&&(Date.now()-ghCheckAt<60000||edit.size>0||tomeSel))return;
+  ghCheckAt=Date.now();ghChecking=true;
+  const cfg=ghCfg;let restored=false;
+  try{
+    if(navigator.onLine===false)return;
+    for(let i=0;i<40&&coversOk===null;i++)await new Promise(r=>setTimeout(r,250));
+    if(coversOk===null||ghCfg!==cfg)return;
+    const head=await ghHead();
+    if(ghCfg!==cfg||!head)return;
+    if(head!==cfg.head){
+      let take=true;
+      if(!cfg.head&&series.length)take=false;
+      else if(!await ghChanged(cfg.head,head))take=false;
+      else if(anyPend()&&!confirm(GHCONF))take=false;
+      if(take)restored=await ghTake(cfg,head);else ghSaveCfg(cfg,{head});
+    }
+    if(!restored&&ghCfg===cfg)await ghHealTomes(cfg);
+  }catch(e){
+    if(ghSt==='busy')ghSet(anyPend()?'pending':'ok','');
+  }finally{
+    ghChecking=false;ghChecked=true;
+    if(ghCfg&&anyPend())ghSchedule(1000);
+  }
+}
+addEventListener('online',()=>{if(ghCfg&&anyPend())ghSchedule(1500);ghCheck();});
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible'){updateRemind();if(ghCfg&&anyPend()&&!ghBusy)ghSchedule(1500);}
+  if(document.visibilityState==='visible'){updateRemind();if(ghCfg&&anyPend()&&!ghBusy)ghSchedule(1500);ghCheck();}
   else if(ghCfg&&anyPend()&&!ghBusy){clearTimeout(ghTimer);ghPush();}
 });
 
 /* Démarrage */
-try{const c=JSON.parse(lsGet(GKEY)||'null');if(c&&REPO.test(c.repo)&&TOKEN.test(c.token))ghCfg={repo:c.repo,token:c.token,last:typeof c.last==='string'?c.last:''};}catch(e){}
+try{const c=JSON.parse(lsGet(GKEY)||'null');if(c&&REPO.test(c.repo)&&TOKEN.test(c.token))ghCfg={repo:c.repo,token:c.token,last:typeof c.last==='string'?c.last:'',head:typeof c.head==='string'?c.head:''};}catch(e){}
 try{const p=JSON.parse(lsGet(PKEY)||'null');if(p)pend={s:!!p.s,c:!!p.c,t:(p.t&&typeof p.t==='object')?Object.fromEntries(Object.keys(p.t).filter(k=>p.t[k]).map(k=>[k,true])):{}};}catch(e){}
 if(series.length&&!lsGet(BKEY)&&!lsGet(DKEY))markDirty();
 ghSt=ghCfg?(anyPend()?'pending':'ok'):'';
@@ -1055,6 +1141,7 @@ if(ghCfg&&ghCfg.last&&!anyPend())$('#ghnote').textContent='Dernière sauvegarde 
 renderGh();updateRemind();
 if(ghCfg&&anyPend())ghSchedule(2500);
 loadCovers();
+if(ghCfg){ghChecked=false;ghCheck(true);}
 setStatus(statusText());
 if('serviceWorker' in navigator)addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
