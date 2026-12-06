@@ -64,7 +64,7 @@ form .chk{margin:0;grid-column:1/-1}
 .cvph{display:flex;align-items:center;justify-content:center;border:2px dashed var(--muted);background:none;color:var(--muted);font-size:1.4rem}
 .cvbadge{position:absolute;right:-8px;bottom:-8px;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-size:.9rem;line-height:1;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .cvmenu{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-top:14px;padding:8px;background:var(--bg);border:1px dashed var(--line);border-radius:10px}
-.cvmenu .ghost{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;font-size:.85rem}
+.cvmenu .ghost,.cvmenu .danger{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;font-size:.85rem}
 .cvmenu .ic{font-size:1.3rem;line-height:1}
 .grid.cvg{grid-template-columns:repeat(auto-fill,minmax(58px,1fr))}
 .cvg .v{min-height:0;aspect-ratio:2/3}
@@ -75,6 +75,16 @@ form .chk{margin:0;grid-column:1/-1}
 .v.pic .no{position:absolute;left:3px;bottom:3px;background:rgba(0,0,0,.72);color:#fff;font-size:.68rem;line-height:1;padding:2px 4px;border-radius:4px;font-weight:600}
 .v.pic .tick{position:absolute;right:3px;top:3px;width:17px;height:17px;border-radius:50%;background:var(--ok);color:#fff;font-size:.65rem;line-height:17px;text-align:center}
 .v.sel{outline:2px solid var(--accent);outline-offset:2px}
+.v.msel{position:relative;outline:3px solid var(--accent);outline-offset:1px}
+.v .mk{position:absolute;left:3px;top:3px;width:17px;height:17px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:.65rem;font-weight:700;line-height:17px;text-align:center}
+.mquick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}
+.mquick .rg{display:flex;gap:6px;align-items:center;font-size:.85rem;color:var(--muted)}
+.mquick input{width:4.2rem;padding:6px 8px;text-align:center}
+.ghost.sm{padding:6px 10px;font-size:.85rem}
+.mbar .mtop{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.mbar .msub{font-size:.8rem;color:var(--muted);margin-top:2px}
+.mbar .mmsg{font-size:.85rem;font-weight:600;color:var(--ok);margin-top:2px}
+.mbar .mmsg.warn{color:var(--warn)}
 .tpanel{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:2;margin-top:12px;padding:10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.28)}
 .tpanel .trow{display:flex;gap:12px;align-items:center}
 .tpanel .tprev{width:44px;height:66px;object-fit:cover;border-radius:5px;flex:none;background:var(--line)}
@@ -188,7 +198,7 @@ a.ghost{color:inherit;text-decoration:none;font:inherit}
 const KEY='mangas-v1',VKEY='mangas-view';
 const $=s=>document.querySelector(s);
 const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),a[k]);else e.setAttribute(k,a[k]);}for(const x of c.flat())if(x!=null)e.append(x);return e;};
-let series=[],covers={},pendingCover=null,open=new Set(),edit=new Set(),confirmId=null,filter='all',q='',ft='',view='list',sheet=null,timer,ghCfg=null,pend={s:false,c:false,t:{}},ghTimer=0,ghBusy=false,ghSt='',revS=0,revC=0,coversOk=null,pendingVol=[],cvMenu=null,tcov={},tomeSel=null,pendingTC=null,pendingIsbn=null,revTm={};
+let series=[],covers={},pendingCover=null,open=new Set(),edit=new Set(),confirmId=null,filter='all',q='',ft='',view='list',sheet=null,timer,ghCfg=null,pend={s:false,c:false,t:{}},ghTimer=0,ghBusy=false,ghSt='',revS=0,revC=0,coversOk=null,pendingVol=[],cvMenu=null,tcov={},tomeSel=null,pendingTC=null,multi=null,pendingIsbn=null,revTm={};
 try{if(localStorage.getItem(VKEY)==='grid')view='grid';}catch(e){}
 const uid=()=>Math.random().toString(36).slice(2,9);
 const str=v=>typeof v==='string'?v:'';
@@ -242,6 +252,7 @@ async function shrink(blob,mw,mh,q){
 async function putTomeCover(s,n,data){const k=tk(s,n);tcov[k]=data;tcovChanged(s);render();try{await IDB.set(k,data);}catch(e){setStatus('Impossible d’enregistrer cette couverture');}}
 async function setTomeCover(s,n,blob){try{await putTomeCover(s,n,await shrink(blob,120,180,0.72));}catch(e){setStatus('Impossible d’enregistrer cette couverture');}}
 async function delTomeCover(s,n){const k=tk(s,n);if(!tcov[k])return;delete tcov[k];tcovChanged(s);render();try{await IDB.del(k);}catch(e){}}
+function delTomeCovers(s,ns){const ks=ns.map(n=>tk(s,n)).filter(k=>tcov[k]);if(!ks.length)return 0;for(const k of ks)delete tcov[k];tcovChanged(s);Promise.all(ks.map(k=>IDB.del(k).catch(()=>{})));return ks.length;}
 async function dropTomes(s){for(const k of Object.keys(tcov).filter(k=>k.startsWith(s.id+':'))){delete tcov[k];try{await IDB.del(k);}catch(e){}}delete pend.t[s.id];savePend();}
 const icn=(ic,lab)=>[h('span',{class:'ic','aria-hidden':'true'},ic),lab];
 const webQ=s=>[s.title,s.edition,s.editeur].filter(Boolean).join(' ');
@@ -272,9 +283,43 @@ function tomePanel(s,n){
       im?h('button',{class:'ghost',onclick:()=>delTomeCover(s,n)},...icn('🗑','Retirer')):null));
 }
 
+const plu=(n,w)=>n+' '+w+(n>1?'s':'');
+function multiQuick(s,ms){
+  const upd=()=>{ms.ask=false;ms.msg=ms.warn='';render();};
+  const rf=h('input',{type:'number',inputmode:'numeric',min:'1',max:String(s.total),placeholder:'de','aria-label':'Premier tome de la plage'}),
+        rt=h('input',{type:'number',inputmode:'numeric',min:'1',max:String(s.total),placeholder:'à','aria-label':'Dernier tome de la plage'});
+  const addRange=()=>{let a=parseInt(rf.value,10),b=parseInt(rt.value,10);if(isNaN(a)&&isNaN(b))return;if(isNaN(a))a=b;if(isNaN(b))b=a;if(a>b)[a,b]=[b,a];a=Math.max(1,a);b=Math.min(s.total,b);let c=0;for(let i=a;i<=b;i++){ms.sel.add(i);c++;}ms.ask=false;ms.msg=c?'':'Aucun tome dans cette plage (1 à '+s.total+')';ms.warn=!c;render();};
+  for(const i of [rf,rt])i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addRange();}});
+  return h('div',{class:'mquick'},
+    h('button',{class:'ghost sm',onclick:()=>{for(let i=1;i<=s.total;i++)ms.sel.add(i);upd();}},'Tout'),
+    h('button',{class:'ghost sm',onclick:()=>{ms.sel.clear();upd();}},'Aucun'),
+    h('button',{class:'ghost sm',onclick:()=>{for(const n of missing(s))ms.sel.add(n);upd();}},'Manquants'),
+    h('span',{class:'rg'},'Plage',rf,'à',rt,h('button',{class:'ghost sm',onclick:addRange},'Ajouter')));
+}
+function multiBar(s,ms){
+  const N=[...ms.sel].filter(n=>n>=1&&n<=s.total).sort((a,b)=>a-b),
+        nc=N.filter(n=>tcov[tk(s,n)]).length,
+        nOwn=N.filter(n=>s.owned.includes(n)).length,nMiss=N.length-nOwn;
+  const title=N.length?plu(N.length,'tome')+(N.length>1?' sélectionnés':' sélectionné'):'Touchez les tomes à sélectionner';
+  const sub=N.length?[nOwn?plu(nOwn,'possédé'):'',nMiss?plu(nMiss,'non possédé'):'',nc?plu(nc,'couverture'):''].filter(Boolean).join(' · '):'';
+  const setOwn=on=>{const before=on?nMiss:nOwn;s.owned=on?[...new Set([...s.owned,...N])].sort((a,b)=>a-b):s.owned.filter(n=>!ms.sel.has(n));ms.ask=false;ms.warn=false;ms.msg=plu(before,'tome')+(on?(before>1?' marqués possédés':' marqué possédé'):(before>1?' marqués non possédés':' marqué non possédé'));change();};
+  const rm=ms.ask
+    ?h('button',{class:'danger',onclick:()=>{const k=delTomeCovers(s,N);ms.ask=false;ms.warn=false;ms.msg=plu(k,'couverture')+(k>1?' retirées':' retirée');render();}},...icn('🗑','Confirmer · '+nc))
+    :h('button',{class:'ghost',...(nc?{}:{disabled:''}),onclick:()=>{ms.ask=true;ms.msg=ms.warn='';render();}},...icn('🗑','Retirer les couvertures'));
+  return h('div',{class:'tpanel mbar',role:'region','aria-label':'Actions sur la sélection'},
+    h('div',{class:'mtop'},
+      h('div',{},h('b',{},title),sub?h('div',{class:'msub'},sub):null,ms.msg?h('div',{class:'mmsg'+(ms.warn?' warn':''),role:'status'},ms.msg):null,
+        ms.ask?h('div',{class:'msub'},'Retirer '+plu(nc,'couverture')+' ? Les tomes eux-mêmes sont conservés.'):null),
+      h('button',{class:'ghost sm',onclick:()=>{multi=null;render();}},'Terminer')),
+    h('div',{class:'cvmenu'},
+      h('button',{class:'ghost',...(nMiss?{}:{disabled:''}),onclick:()=>setOwn(true)},...icn('✓','Possédés')),
+      h('button',{class:'ghost',...(nOwn?{}:{disabled:''}),onclick:()=>setOwn(false)},...icn('✗','Non possédés')),
+      rm));
+}
+
 function addEdition(s){
   const n={id:uid(),title:s.title,total:s.total,owned:[],check:false,ongoing:s.ongoing,type:s.type,editeur:s.editeur,scenariste:s.scenariste,dessinateur:s.dessinateur,isbns:{},edition:'Nouvelle édition'};
-  series.push(n);open.clear();edit.clear();open.add(n.id);edit.add(n.id);if(sheet)sheet=n.id;change();
+  series.push(n);open.clear();edit.clear();multi=null;open.add(n.id);edit.add(n.id);if(sheet)sheet=n.id;change();
 }
 
 function menu(s){
@@ -297,12 +342,12 @@ function card(s){
   const fill=h('i',{class:inc?'inc':''});fill.style.width=Math.round(have/s.total*100)+'%';
   const sub=[s.type,s.editeur,s.ongoing?'En cours de parution':''].filter(Boolean).join(' · ');
   const bd=h('div',{class:'bd'},
-    h('button',{class:'head','aria-expanded':String(isOpen),onclick:()=>{if(sheet){closeSheet();return;}const was=open.has(s.id);open.clear();edit.clear();if(!was)open.add(s.id);confirmId=null;render();if(!was){const e=document.querySelector('[data-id="'+s.id+'"]');if(e)e.scrollIntoView({block:'nearest'});}}},
+    h('button',{class:'head','aria-expanded':String(isOpen),onclick:()=>{if(sheet){closeSheet();return;}const was=open.has(s.id);open.clear();edit.clear();multi=null;if(!was)open.add(s.id);confirmId=null;render();if(!was){const e=document.querySelector('[data-id="'+s.id+'"]');if(e)e.scrollIntoView({block:'nearest'});}}},
       h('span',{class:'t'},name(s)),h('span',{class:'n'},have+' / '+s.total)),
     sub?h('p',{class:'sub'},sub):null,authors(s)?h('p',{class:'sub'},authors(s)):null,
     h('div',{class:'bar'},fill),
     h('p',{class:'miss'+(inc?'':' ok')},s.check?'À compléter : il manque des tomes (nombre exact à préciser)':m.length?'Manquants : '+ranges(m):s.ongoing?'À jour ✓':'Série complète ✓'));
-  const ed=isOpen&&edit.has(s.id);
+  const ed=isOpen&&edit.has(s.id),ms=isOpen&&multi&&multi.id===s.id?multi:null;
   const cvEl=ed
     ?h('button',{class:'cvw','aria-label':'Modifier la couverture','aria-expanded':String(cvMenu===s.id),onclick:()=>{cvMenu=cvMenu===s.id?null:s.id;render();}},
         covers[s.id]?h('img',{class:'cv',src:covers[s.id],alt:''}):h('span',{class:'cv cvph','aria-hidden':'true'},'🖼'),
@@ -313,35 +358,39 @@ function card(s){
     const g=h('div',{class:'grid'+(tomeCount(s)?' cvg':'')});
     if(ed)g.append(h('button',{class:'v adj','aria-label':'Retirer le dernier tome (tome '+s.total+')',title:'Retirer le dernier tome',...(s.total<=1?{disabled:''}:{}),onclick:()=>{if(s.total>1){const n=s.total;if(tcov[tk(s,n)])delTomeCover(s,n);s.total--;s.check=false;s.owned=s.owned.filter(x=>x<=s.total);trimIsbns(s);change();}}},'−'));
     for(let i=1;i<=s.total;i++){
-      const on=s.owned.includes(i),im=tcov[tk(s,i)],sel=ed&&tomeSel===tk(s,i);
-      g.append(h('button',{class:'v'+(on?' on':'')+(im?' pic':'')+(sel?' sel':''),'aria-pressed':String(on),'aria-label':'Tome '+i,title:'Tome '+i,
-        onclick:()=>{if(ed){tomeSel=sel?null:tk(s,i);render();if(!sel){const e=document.querySelector('.v.sel');if(e)e.scrollIntoView({block:'center'});}}else{s.owned=on?s.owned.filter(n=>n!==i):[...s.owned,i];change();}}},
-        ...(im?[h('img',{src:im,alt:'',loading:'lazy'}),h('span',{class:'no','aria-hidden':'true'},String(i)),on?h('span',{class:'tick','aria-hidden':'true'},'✓'):null]:[String(i)])));
+      const on=s.owned.includes(i),im=tcov[tk(s,i)],sel=ed&&tomeSel===tk(s,i),ps=!!ms&&ms.sel.has(i),mk=ps?h('span',{class:'mk','aria-hidden':'true'},'✓'):null;
+      g.append(h('button',{class:'v'+(on?' on':'')+(im?' pic':'')+(sel?' sel':'')+(ps?' msel':''),'aria-pressed':String(ms?ps:on),'aria-label':'Tome '+i+(ms?(on?' (possédé)':' (non possédé)'):''),title:'Tome '+i,
+        onclick:()=>{if(ms){if(ps)ms.sel.delete(i);else ms.sel.add(i);ms.ask=false;ms.msg=ms.warn='';render();}else if(ed){tomeSel=sel?null:tk(s,i);render();if(!sel){const e=document.querySelector('.v.sel');if(e)e.scrollIntoView({block:'center'});}}else{s.owned=on?s.owned.filter(n=>n!==i):[...s.owned,i];change();}}},
+        ...(im?[h('img',{src:im,alt:'',loading:'lazy'}),h('span',{class:'no','aria-hidden':'true'},String(i)),on?h('span',{class:'tick','aria-hidden':'true'},'✓'):null,mk]:[String(i),mk])));
     }
     if(ed)g.append(h('button',{class:'v adj','aria-label':'Ajouter un tome (tome '+(s.total+1)+')',title:'Ajouter un tome',...(s.total>=999?{disabled:''}:{}),onclick:()=>{if(s.total<999){s.total++;s.check=false;change();}}},'+'));
     if(ed&&cvMenu===s.id)c.append(coverMenu(s));
     const ts=ed&&tomeSel?tomeKey(tomeSel):null;
     let tp=null;
     if(ts&&ts.id===s.id){if(ts.n>=1&&ts.n<=s.total)tp=tomePanel(s,ts.n);else tomeSel=null;}
-    c.append(g,...(tp?[tp]:[]),
+    c.append(...(ms?[multiQuick(s,ms)]:[]),g,...(tp?[tp]:[]),...(ms?[multiBar(s,ms)]:[]),
       h('div',{class:'acts'},
         h('a',{class:'ghost',href:gsearch(webQ(s)),target:'_blank',rel:'noopener'},'🔎 Recherche web'),
-        h('button',{class:'ghost','aria-expanded':String(ed),onclick:()=>{flip(edit,s.id);cvMenu=null;tomeSel=null;confirmId=null;render();}},ed?'Fermer la modification':'Modifier')));
+        h('button',{class:'ghost','aria-pressed':String(!!ms),onclick:()=>{
+          if(ms)multi=null;else{edit.delete(s.id);tomeSel=null;cvMenu=null;confirmId=null;multi={id:s.id,sel:new Set(),ask:false,msg:'',warn:false};}
+          render();if(multi){const e=document.querySelector('.mquick');if(e)e.scrollIntoView({block:'nearest'});}}},ms?'Terminer la sélection':'Sélectionner'),
+        h('button',{class:'ghost','aria-expanded':String(ed),onclick:()=>{flip(edit,s.id);cvMenu=null;tomeSel=null;confirmId=null;multi=null;render();}},ed?'Fermer la modification':'Modifier')));
     if(ed)c.append(menu(s));
   }
   return c;
 }
 
 function tile(s){
-  return h('button',{class:'tile',onclick:()=>{open.clear();edit.clear();open.add(s.id);sheet=s.id;render();}},
+  return h('button',{class:'tile',onclick:()=>{open.clear();edit.clear();multi=null;open.add(s.id);sheet=s.id;render();}},
     covers[s.id]?h('img',{src:covers[s.id],alt:'',loading:'lazy'}):h('div',{class:'ph'},s.title.slice(0,1)),
     h('span',{},name(s)));
 }
 
-const closeSheet=()=>{sheet=null;open.clear();edit.clear();confirmId=null;render();};
+const closeSheet=()=>{sheet=null;open.clear();edit.clear();multi=null;confirmId=null;render();};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet)closeSheet();});
 function render(){
   const old=document.querySelector('.sheet'),st=old?old.scrollTop:0;
+  if(multi&&!(open.has(multi.id)&&series.some(x=>x.id===multi.id)))multi=null;
   draw();
   const prev=$('#ov');if(prev)prev.remove();
   const s=series.find(x=>x.id===sheet);
@@ -892,7 +941,7 @@ async function applyBackup(d,fromGH,silent){
   if(d.tomeCovers&&typeof d.tomeCovers==='object')for(const k of Object.keys(d.tomeCovers)){const t=tomeKey(k),sr=t&&byId.get(t.id);if(okImg(d.tomeCovers[k])&&sr&&t.n>=1&&t.n<=sr.total)nt[k]=d.tomeCovers[k];}
   if(series.length&&!silent&&!confirm('Remplacer la collection actuelle ('+series.length+' séries) par la sauvegarde ('+ns.length+' séries) ?'))return null;
   const tids=new Set();for(const k of Object.keys(tcov).concat(Object.keys(nt))){const x=tomeKey(k);if(x)tids.add(x.id);}
-  series=ns;covers=nc;tcov=nt;tomeSel=null;open.clear();edit.clear();sheet=null;confirmId=null;
+  series=ns;covers=nc;tcov=nt;tomeSel=null;multi=null;open.clear();edit.clear();sheet=null;confirmId=null;
   let cvErr=false;
   try{await IDB.clear();for(const k in nc)await IDB.set(k,nc[k]);for(const k in nt)await IDB.set(k,nt[k]);}catch(err){cvErr=true;}
   save();coversChanged();render();
@@ -1088,7 +1137,7 @@ async function ghApplySeries(ns,discard){
   const byId=new Map(ns.map(s=>[s.id,s])),gone=[];
   for(const k of Object.keys(covers))if(!byId.has(k)){delete covers[k];gone.push(k);}
   for(const k of Object.keys(tcov)){const x=tomeKey(k),sr=x&&byId.get(x.id);if(!sr||x.n>sr.total){delete tcov[k];gone.push(k);}}
-  series=ns;tomeSel=null;confirmId=null;
+  series=ns;tomeSel=null;multi=null;confirmId=null;
   for(const id of [...open])if(!byId.has(id))open.delete(id);
   for(const id of [...edit])if(!byId.has(id))edit.delete(id);
   save();
@@ -1190,7 +1239,7 @@ async function ghHealTomes(cfg){
 }
 async function ghCheck(force){
   if(!ghCfg||ghChecking||ghBusy)return;
-  if(!force&&(Date.now()-ghCheckAt<60000||edit.size>0||tomeSel))return;
+  if(!force&&(Date.now()-ghCheckAt<60000||edit.size>0||tomeSel||multi))return;
   ghCheckAt=Date.now();ghChecking=true;
   const cfg=ghCfg;let restored=false;
   try{
