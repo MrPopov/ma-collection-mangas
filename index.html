@@ -53,10 +53,19 @@ form .chk{margin:0;grid-column:1/-1}
 .miss{margin:0;font-size:.9rem;color:var(--accent)}
 .miss.ok{color:var(--ok)}
 .hint{font-size:.8rem;color:var(--muted);margin:12px 0 8px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;margin-top:12px}
 .v{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px}
 .v.on{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}
-.acts,.cvbig{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.v.adj{border-style:dashed;border-color:var(--muted);color:var(--muted);font-size:1.4rem;line-height:1}
+.v.adj:disabled{opacity:.4;cursor:default}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.cvw{position:relative;flex:none;width:52px;height:74px;padding:0;border:0;background:none;border-radius:6px}
+.cvw[aria-expanded="true"]{outline:2px solid var(--accent);outline-offset:3px}
+.cvph{display:flex;align-items:center;justify-content:center;border:2px dashed var(--muted);background:none;color:var(--muted);font-size:1.4rem}
+.cvbadge{position:absolute;right:-8px;bottom:-8px;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-size:.9rem;line-height:1;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.cvmenu{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-top:14px;padding:8px;background:var(--bg);border:1px dashed var(--line);border-radius:10px}
+.cvmenu .ghost{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;font-size:.85rem}
+.cvmenu .ic{font-size:1.3rem;line-height:1}
 .ghost,.danger{border:1px solid var(--line);background:none;border-radius:8px;padding:8px 12px}
 a.ghost{color:inherit;text-decoration:none;font:inherit}
 .danger{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
@@ -158,14 +167,14 @@ a.ghost{color:inherit;text-decoration:none;font:inherit}
 </div>
 <div id="list"></div>
 <div id="status">Enregistré sur cet appareil</div>
-<div class="ver">Version autonome du 5 déc. 2026 · BD et mangas, scan ISBN, sauvegardes</div>
+<div class="ver">Version autonome du 6 déc. 2026 · BD et mangas, scan ISBN, sauvegardes</div>
 <button class="up" id="up" aria-label="Revenir en haut" hidden>↑</button>
 </main>
 <script>
 const KEY='mangas-v1',VKEY='mangas-view';
 const $=s=>document.querySelector(s);
 const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),a[k]);else e.setAttribute(k,a[k]);}for(const x of c.flat())if(x!=null)e.append(x);return e;};
-let series=[],covers={},pendingCover=null,open=new Set(),edit=new Set(),confirmId=null,filter='all',q='',ft='',view='list',sheet=null,timer,ghCfg=null,pend={s:false,c:false},ghTimer=0,ghBusy=false,ghSt='',revS=0,revC=0,coversOk=null,pendingVol=[];
+let series=[],covers={},pendingCover=null,open=new Set(),edit=new Set(),confirmId=null,filter='all',q='',ft='',view='list',sheet=null,timer,ghCfg=null,pend={s:false,c:false},ghTimer=0,ghBusy=false,ghSt='',revS=0,revC=0,coversOk=null,pendingVol=[],cvMenu=null;
 try{if(localStorage.getItem(VKEY)==='grid')view='grid';}catch(e){}
 const uid=()=>Math.random().toString(36).slice(2,9);
 const str=v=>typeof v==='string'?v:'';
@@ -197,7 +206,17 @@ const IDB=(()=>{let p=null;const open=()=>p||(p=new Promise((ok,ko)=>{const r=in
 async function loadCovers(){try{covers=await IDB.all();coversOk=true;render();}catch(e){coversOk=false;}}
 async function setCover(s,file){try{const url=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(file);});const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=url;});const k=Math.min(1,180/img.width,260/img.height),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);const data=c.toDataURL('image/jpeg',0.8);covers[s.id]=data;coversChanged();render();await IDB.set(s.id,data);}catch(e){setStatus('Impossible d’enregistrer cette couverture');}}
 async function delCover(s){delete covers[s.id];coversChanged();render();try{await IDB.del(s.id);}catch(e){}}
-const coverTools=s=>{const inp=h('input',{type:'file',accept:'image/*',hidden:''});inp.addEventListener('change',()=>{if(inp.files[0])setCover(s,inp.files[0]);});return h('div',{class:'cvbig'},inp,h('button',{class:'ghost',onclick:()=>inp.click()},covers[s.id]?'Changer la couverture':'Ajouter une couverture'),h('a',{class:'ghost',href:'https://www.google.com/search?tbm=isch&q='+encodeURIComponent(s.title+' manga '+(s.editeur||'')+' couverture'),target:'_blank',rel:'noopener'},'Chercher la couverture'),covers[s.id]?h('button',{class:'ghost',onclick:()=>delCover(s)},'Retirer'):null);};
+const webQ=s=>[s.title,s.edition,s.editeur].filter(Boolean).join(' ');
+const gsearch=(q,img)=>'https://www.google.com/search?'+(img?'tbm=isch&':'')+'q='+encodeURIComponent(q);
+const coverMenu=s=>{
+  const inp=h('input',{type:'file',accept:'image/*',hidden:''});
+  inp.addEventListener('change',()=>{if(inp.files[0]){cvMenu=null;setCover(s,inp.files[0]);}});
+  const act=(ic,lab)=>[h('span',{class:'ic','aria-hidden':'true'},ic),lab];
+  return h('div',{class:'cvmenu'},inp,
+    h('button',{class:'ghost',onclick:()=>inp.click()},...act('🖼',covers[s.id]?'Remplacer l’image':'Choisir une image')),
+    h('a',{class:'ghost',href:gsearch(webQ(s)+' couverture',true),target:'_blank',rel:'noopener'},...act('🔎','Chercher en ligne')),
+    covers[s.id]?h('button',{class:'ghost',onclick:()=>{cvMenu=null;delCover(s);}},...act('🗑','Retirer')):null);
+};
 
 const field=(lab,k,dl,s)=>{const a={maxlength:'120','aria-label':lab,placeholder:lab,value:s[k]||''};if(dl)a.list=dl;const i=h('input',a);i.addEventListener('change',()=>{const v=i.value.trim();if(k==='title'&&!v){i.value=s.title;return;}s[k]=v;change();});return i;};
 const lists=()=>{const u=k=>[...new Set(series.map(s=>s[k]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr')),t=u('type'),e=u('editeur'),sel=$('#ft');$('#dl-type').replaceChildren(...[...new Set(['Manga','BD','Comics','Manhwa','Roman graphique',...t])].map(v=>h('option',{value:v})));$('#dl-ed').replaceChildren(...e.map(v=>h('option',{value:v})));sel.replaceChildren(h('option',{value:''},'Tous les types'),...t.map(v=>h('option',{value:v},v)));sel.value=t.includes(ft)?ft:'';ft=sel.value;};
@@ -213,13 +232,11 @@ function menu(s){
   const del=confirmId===s.id
     ?h('button',{class:'danger',onclick:()=>{series=series.filter(x=>x!==s);confirmId=null;if(covers[s.id])delCover(s);change();}},'Confirmer la suppression')
     :h('button',{class:'ghost',onclick:()=>{confirmId=s.id;render();}},'Supprimer');
-  return h('div',{class:'menu'},coverTools(s),
+  return h('div',{class:'menu'},
     h('div',{class:'meta'},field('Titre','title',0,s),field('Édition (ex. Deluxe)','edition',0,s),field('Type','type','dl-type',s),field('Éditeur','editeur','dl-ed',s),field('Scénariste','scenariste',0,s),field('Dessinateur','dessinateur',0,s)),
     h('label',{class:'chk'},cb,'Série en cours de parution'),
     h('div',{class:'acts'},
       s.check?h('button',{class:'ghost',onclick:()=>{s.check=false;change();}},'Marquer comme vérifié'):null,
-      h('button',{class:'ghost',onclick:()=>{s.total++;s.check=false;change();}},'+ Tome'),
-      h('button',{class:'ghost',onclick:()=>{if(s.total>1){s.total--;s.check=false;s.owned=s.owned.filter(n=>n<=s.total);change();}}},'− Tome'),
       h('button',{class:'ghost',onclick:()=>addEdition(s)},'Ajouter une édition'),
       del));
 }
@@ -234,16 +251,26 @@ function card(s){
     sub?h('p',{class:'sub'},sub):null,authors(s)?h('p',{class:'sub'},authors(s)):null,
     h('div',{class:'bar'},fill),
     h('p',{class:'miss'+(inc?'':' ok')},s.check?'À compléter : il manque des tomes (nombre exact à préciser)':m.length?'Manquants : '+ranges(m):s.ongoing?'À jour ✓':'Série complète ✓'));
-  const c=h('article',{class:'card','data-id':s.id},h('div',{class:'top'},covers[s.id]?h('img',{class:'cv',src:covers[s.id],alt:'',loading:'lazy'}):null,bd));
+  const ed=isOpen&&edit.has(s.id);
+  const cvEl=ed
+    ?h('button',{class:'cvw','aria-label':'Modifier la couverture','aria-expanded':String(cvMenu===s.id),onclick:()=>{cvMenu=cvMenu===s.id?null:s.id;render();}},
+        covers[s.id]?h('img',{class:'cv',src:covers[s.id],alt:''}):h('span',{class:'cv cvph','aria-hidden':'true'},'🖼'),
+        h('span',{class:'cvbadge','aria-hidden':'true'},'✎'))
+    :covers[s.id]?h('img',{class:'cv',src:covers[s.id],alt:'',loading:'lazy'}):null;
+  const c=h('article',{class:'card','data-id':s.id},h('div',{class:'top'},cvEl,bd));
   if(isOpen){
     const g=h('div',{class:'grid'});
+    if(ed)g.append(h('button',{class:'v adj','aria-label':'Retirer le dernier tome (tome '+s.total+')',title:'Retirer le dernier tome',...(s.total<=1?{disabled:''}:{}),onclick:()=>{if(s.total>1){s.total--;s.check=false;s.owned=s.owned.filter(n=>n<=s.total);change();}}},'−'));
     for(let i=1;i<=s.total;i++){
       const on=s.owned.includes(i);
       g.append(h('button',{class:'v'+(on?' on':''),'aria-pressed':String(on),'aria-label':'Tome '+i,onclick:()=>{s.owned=on?s.owned.filter(n=>n!==i):[...s.owned,i];change();}},String(i)));
     }
-    const ed=edit.has(s.id);
-    c.append(h('p',{class:'hint'},'Touchez un numéro pour marquer le tome comme possédé.'),g,
-      h('div',{class:'acts'},h('button',{class:'ghost','aria-expanded':String(ed),onclick:()=>{flip(edit,s.id);confirmId=null;render();}},ed?'Fermer l’édition':'Éditer')));
+    if(ed)g.append(h('button',{class:'v adj','aria-label':'Ajouter un tome (tome '+(s.total+1)+')',title:'Ajouter un tome',...(s.total>=999?{disabled:''}:{}),onclick:()=>{if(s.total<999){s.total++;s.check=false;change();}}},'+'));
+    if(ed&&cvMenu===s.id)c.append(coverMenu(s));
+    c.append(g,
+      h('div',{class:'acts'},
+        h('a',{class:'ghost',href:gsearch(webQ(s)),target:'_blank',rel:'noopener'},'🔎 Recherche web'),
+        h('button',{class:'ghost','aria-expanded':String(ed),onclick:()=>{flip(edit,s.id);cvMenu=null;confirmId=null;render();}},ed?'Fermer la modification':'Modifier')));
     if(ed)c.append(menu(s));
   }
   return c;
