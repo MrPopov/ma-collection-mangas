@@ -188,11 +188,15 @@ a.ghost{color:inherit;text-decoration:none;font:inherit}
 const KEY='mangas-v1',VKEY='mangas-view';
 const $=s=>document.querySelector(s);
 const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),a[k]);else e.setAttribute(k,a[k]);}for(const x of c.flat())if(x!=null)e.append(x);return e;};
-let series=[],covers={},pendingCover=null,open=new Set(),edit=new Set(),confirmId=null,filter='all',q='',ft='',view='list',sheet=null,timer,ghCfg=null,pend={s:false,c:false,t:{}},ghTimer=0,ghBusy=false,ghSt='',revS=0,revC=0,coversOk=null,pendingVol=[],cvMenu=null,tcov={},tomeSel=null,pendingTC=null,revTm={};
+let series=[],covers={},pendingCover=null,open=new Set(),edit=new Set(),confirmId=null,filter='all',q='',ft='',view='list',sheet=null,timer,ghCfg=null,pend={s:false,c:false,t:{}},ghTimer=0,ghBusy=false,ghSt='',revS=0,revC=0,coversOk=null,pendingVol=[],cvMenu=null,tcov={},tomeSel=null,pendingTC=null,pendingIsbn=null,revTm={};
 try{if(localStorage.getItem(VKEY)==='grid')view='grid';}catch(e){}
 const uid=()=>Math.random().toString(36).slice(2,9);
 const str=v=>typeof v==='string'?v:'';
-const clean=a=>(Array.isArray(a)?a:[]).filter(s=>s&&typeof s.title==='string'&&s.total>0).map(s=>({id:String(s.id||uid()),title:s.title,total:Math.min(999,Math.floor(s.total)),owned:(Array.isArray(s.owned)?s.owned:[]).filter(n=>Number.isInteger(n)&&n>=1&&n<=s.total),check:!!s.check,ongoing:!!s.ongoing,type:str(s.type),editeur:str(s.editeur),edition:str(s.edition),scenariste:str(s.scenariste),dessinateur:str(s.dessinateur)}));
+/* ISBN-13 de chaque tome (jamais affiché) : { "5": "9782…" } */
+const cleanIsbns=(o,t)=>{const r={};if(o&&typeof o==='object'&&!Array.isArray(o))for(const k of Object.keys(o)){const n=+k,v=typeof o[k]==='string'?toIsbn13(o[k]):'';if(v&&Number.isInteger(n)&&String(n)===k&&n>=1&&n<=t)r[k]=v;}return r;};
+const setIsbn=(s,n,i)=>{(s.isbns=s.isbns||{})[n]=i;};
+const trimIsbns=s=>{if(s.isbns)for(const k of Object.keys(s.isbns))if(+k>s.total)delete s.isbns[k];};
+const clean=a=>(Array.isArray(a)?a:[]).filter(s=>s&&typeof s.title==='string'&&s.total>0).map(s=>({id:String(s.id||uid()),title:s.title,total:Math.min(999,Math.floor(s.total)),owned:(Array.isArray(s.owned)?s.owned:[]).filter(n=>Number.isInteger(n)&&n>=1&&n<=s.total),check:!!s.check,ongoing:!!s.ongoing,type:str(s.type),editeur:str(s.editeur),edition:str(s.edition),scenariste:str(s.scenariste),dessinateur:str(s.dessinateur),isbns:cleanIsbns(s.isbns,Math.min(999,Math.floor(s.total)))}));
 const missing=s=>{const o=new Set(s.owned),m=[];for(let i=1;i<=s.total;i++)if(!o.has(i))m.push(i);return m;};
 const ranges=a=>{const r=[];let i=0;while(i<a.length){let j=i;while(j+1<a.length&&a[j+1]===a[j]+1)j++;r.push(j>i?a[i]+'–'+a[j]:String(a[i]));i=j+1;}return r.join(', ');};
 const setStatus=t=>{$('#status').textContent=t;};
@@ -269,7 +273,7 @@ function tomePanel(s,n){
 }
 
 function addEdition(s){
-  const n={id:uid(),title:s.title,total:s.total,owned:[],check:false,ongoing:s.ongoing,type:s.type,editeur:s.editeur,scenariste:s.scenariste,dessinateur:s.dessinateur,edition:'Nouvelle édition'};
+  const n={id:uid(),title:s.title,total:s.total,owned:[],check:false,ongoing:s.ongoing,type:s.type,editeur:s.editeur,scenariste:s.scenariste,dessinateur:s.dessinateur,isbns:{},edition:'Nouvelle édition'};
   series.push(n);open.clear();edit.clear();open.add(n.id);edit.add(n.id);if(sheet)sheet=n.id;change();
 }
 
@@ -307,7 +311,7 @@ function card(s){
   const c=h('article',{class:'card','data-id':s.id},h('div',{class:'top'},cvEl,bd));
   if(isOpen){
     const g=h('div',{class:'grid'+(tomeCount(s)?' cvg':'')});
-    if(ed)g.append(h('button',{class:'v adj','aria-label':'Retirer le dernier tome (tome '+s.total+')',title:'Retirer le dernier tome',...(s.total<=1?{disabled:''}:{}),onclick:()=>{if(s.total>1){const n=s.total;if(tcov[tk(s,n)])delTomeCover(s,n);s.total--;s.check=false;s.owned=s.owned.filter(x=>x<=s.total);change();}}},'−'));
+    if(ed)g.append(h('button',{class:'v adj','aria-label':'Retirer le dernier tome (tome '+s.total+')',title:'Retirer le dernier tome',...(s.total<=1?{disabled:''}:{}),onclick:()=>{if(s.total>1){const n=s.total;if(tcov[tk(s,n)])delTomeCover(s,n);s.total--;s.check=false;s.owned=s.owned.filter(x=>x<=s.total);trimIsbns(s);change();}}},'−'));
     for(let i=1;i<=s.total;i++){
       const on=s.owned.includes(i),im=tcov[tk(s,i)],sel=ed&&tomeSel===tk(s,i);
       g.append(h('button',{class:'v'+(on?' on':'')+(im?' pic':'')+(sel?' sel':''),'aria-pressed':String(on),'aria-label':'Tome '+i,title:'Tome '+i,
@@ -369,7 +373,9 @@ $('#add').addEventListener('submit',e=>{
   const title=$('#title').value.trim(),total=Math.min(999,Math.max(parseInt($('#total').value,10)||0,...pendingVol));
   if(!title||total<1)return;
   const have=Math.min(total,Math.max(0,parseInt($('#have').value,10)||0));
-  const s={id:uid(),title,total,owned:[...Array.from({length:have},(_,i)=>i+1),...pendingVol.filter(n=>n>have)],check:false,ongoing:$('#on').checked,type:$('#type').value.trim(),editeur:$('#ed').value.trim(),edition:$('#edn').value.trim(),scenariste:$('#sc').value.trim(),dessinateur:$('#de').value.trim()};
+  const s={id:uid(),title,total,owned:[...Array.from({length:have},(_,i)=>i+1),...pendingVol.filter(n=>n>have)],check:false,ongoing:$('#on').checked,type:$('#type').value.trim(),editeur:$('#ed').value.trim(),edition:$('#edn').value.trim(),scenariste:$('#sc').value.trim(),dessinateur:$('#de').value.trim(),isbns:{}};
+  if(pendingIsbn&&pendingIsbn.vol<=s.total)setIsbn(s,pendingIsbn.vol,pendingIsbn.isbn);
+  pendingIsbn=null;
   series.push(s);open.clear();edit.clear();open.add(s.id);
   if(pendingTC){const t=pendingTC;pendingTC=null;t.p.then(d=>{if(d&&series.includes(s)&&t.vol<=s.total)putTomeCover(s,t.vol,d);});}
   if(pendingCover){covers[s.id]=pendingCover;IDB.set(s.id,pendingCover).catch(()=>{});pendingCover=null;coversChanged();}
@@ -767,6 +773,7 @@ async function showIsbn(isbn){
     const added=V.filter(n=>!s.owned.includes(n)),top=Math.max(...V);
     if(top>s.total){s.total=top;s.check=false;}
     s.owned=[...new Set([...s.owned,...V])].sort((a,b)=>a-b);
+    if(V.length===1)setIsbn(s,V[0],isbn);   // l'ISBN d'un coffret ne désigne pas un tome
     change();
     const st=h('p',{class:'fillnote',role:'status','aria-live':'polite'});
     if(V.length===1&&!tcov[tk(s,V[0])]){
@@ -806,7 +813,7 @@ function newFromScan(p,book,isbn,vols,type){
   const r=roles(book.resp,book.people);
   if(r.sc)$('#sc').value=r.sc;
   if(r.de)$('#de').value=r.de;
-  pendingVol=V;pendingTC=V.length===1&&book.imgs&&book.imgs.length?{vol:V[0],p:fetchCover(book.imgs)}:null;
+  pendingVol=V;pendingIsbn=V.length===1&&isbn?{vol:V[0],isbn:String(isbn)}:null;pendingTC=V.length===1&&book.imgs&&book.imgs.length?{vol:V[0],p:fetchCover(book.imgs)}:null;
   if(V.length)$('#total').value=String(Math.max(...V));
   else if(p.series){$('#total').value='1';$('#have').value='1';}
   $('#scannote').textContent=V.length?(V.length>1?'Tomes scannés : '+volsFr(V)+'. Ils seront cochés':'Tome scanné : '+V[0]+'. Il sera coché')+' à l’ajout ; vérifiez le nombre de tomes parus.':p.series?'Aucun numéro de tome détecté : traité comme un album unique (1 tome, possédé). Corrigez le nombre de tomes si c’est une série.':'ISBN '+isbn+' : renseignez le titre à la main.';
@@ -814,7 +821,7 @@ function newFromScan(p,book,isbn,vols,type){
   if(p.series&&MANGA_RE.test(type||''))$('#title').dispatchEvent(new Event('change'));   // AniList : mangas seulement
   window.scrollTo({top:0,behavior:'smooth'});
 }
-$('#add').addEventListener('reset',()=>{pendingVol=[];pendingTC=null;$('#scannote').textContent='';});
+$('#add').addEventListener('reset',()=>{pendingVol=[];pendingTC=null;pendingIsbn=null;$('#scannote').textContent='';});
 $('#scanbtn').addEventListener('click',openScanner);
 
 const up=$('#up');
@@ -860,7 +867,8 @@ const snapshot=()=>({format:'mangas-collection',version:1,exportedAt:new Date().
 const backupFile=()=>new File([JSON.stringify(snapshot())],'ma-collection-'+new Date().toISOString().slice(0,10)+'.json',{type:'application/json'});
 function download(f){const u=URL.createObjectURL(f),a=h('a',{href:u,download:f.name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);}
 const cvTxt=(c,t)=>c+' couvertures'+(t?' et '+t+' couvertures de tomes':'');
-const counts=()=>series.length+' séries, '+cvTxt(Object.keys(covers).length,Object.keys(tcov).length);
+const isbnTxt=n=>n?' · '+n+' ISBN de tomes':'';   // seulement le nombre : les codes ne sont jamais affichés
+const counts=()=>series.length+' séries, '+cvTxt(Object.keys(covers).length,Object.keys(tcov).length)+isbnTxt(series.reduce((a,s)=>a+Object.keys(s.isbns||{}).length,0));
 async function sendBackup(){
   const f=backupFile();
   if(navigator.share&&navigator.canShare&&navigator.canShare({files:[f]})){
@@ -892,7 +900,7 @@ async function applyBackup(d,fromGH,silent){
   if(fromGH){clearTimeout(ghTimer);pend=noPend();savePend();}
   else if(ghCfg){for(const id of tids)pend.t[id]=true;savePend();ghSchedule();}
   markBackedUp();
-  return{n:ns.length,c:Object.keys(nc).length,t:Object.keys(nt).length,cvErr};
+  return{n:ns.length,c:Object.keys(nc).length,t:Object.keys(nt).length,i:ns.reduce((a,s)=>a+Object.keys(s.isbns).length,0),cvErr};
 }
 $('#imp').addEventListener('click',()=>$('#impf').click());
 $('#impf').addEventListener('change',async e=>{
@@ -900,7 +908,7 @@ $('#impf').addEventListener('change',async e=>{
   if(!f)return;
   try{
     const r=await applyBackup(JSON.parse(await f.text()));
-    if(r)notify(r.cvErr?'Séries importées, mais les couvertures n’ont pas pu être enregistrées.':'Importé : '+r.n+' séries, '+cvTxt(r.c,r.t)+'.');
+    if(r)notify(r.cvErr?'Séries importées, mais les couvertures n’ont pas pu être enregistrées.':'Importé : '+r.n+' séries, '+cvTxt(r.c,r.t)+isbnTxt(r.i)+'.');
   }catch(err){notify('Fichier illisible : choisissez une sauvegarde exportée par cette appli.');}
 });
 
@@ -1070,8 +1078,8 @@ $('#ghrest').addEventListener('click',async()=>{
     if(!bk){say('Aucune sauvegarde trouvée dans ce dépôt.');return;}
     const r=await applyBackup({series:bk.series,covers:bk.covers,tomeCovers:bk.tomeCovers},true);
     if(r)ghSaveCfg(cfg,{head,last:bk.savedAt||new Date().toISOString()});
-    say(r?'Restauré depuis GitHub : '+r.n+' séries, '+cvTxt(r.c,r.t)+'.':'');
-    if(r)ghSet('ok','Restauré depuis GitHub : '+r.n+' séries, '+cvTxt(r.c,r.t)+'.');
+    say(r?'Restauré depuis GitHub : '+r.n+' séries, '+cvTxt(r.c,r.t)+isbnTxt(r.i)+'.':'');
+    if(r)ghSet('ok','Restauré depuis GitHub : '+r.n+' séries, '+cvTxt(r.c,r.t)+isbnTxt(r.i)+'.');
   }catch(e){say(e&&e.code?GHERR[e.code]:'Sauvegarde GitHub illisible : rien n’a été modifié.');}
   finally{btn.disabled=!ghCfg;}
 });
